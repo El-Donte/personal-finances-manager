@@ -1,0 +1,15 @@
+venv/
+backend/venv/
+.venv/
+__pycache__/
+*.pyc
+
+node_modules/
+
+.env
+backend/.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
