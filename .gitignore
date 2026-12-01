@@ -13,3 +13,5 @@ backend/.env
 .vscode/
 .idea/
 *.swp
+
+skills/

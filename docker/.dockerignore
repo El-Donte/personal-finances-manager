@@ -1,0 +1,53 @@
+# Git
+**/.git
+**/.gitignore
+**/.gitattributes
+
+# Environment & secrets
+**/.env
+**/.env.*
+!**/.env.example
+
+# Docker
+**/Dockerfile*
+**/docker-compose*.yml
+**/docker-compose*.yaml
+**/.dockerignore
+
+# Python environments, caches & packaging
+**/.venv
+**/venv
+**/__pycache__
+**/*.py[cod]
+**/*$py.class
+**/*.egg-info
+**/*.egg
+**/.eggs
+**/build
+**/dist
+
+# Tests, linters & type-checkers
+**/tests
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.coverage
+**/coverage.xml
+**/htmlcov
+
+# Node / Frontend
+**/node_modules
+
+# Docs & local agent skills
+README.md
+skills/
+
+# IDE, OS & logs
+**/.idea
+**/.vscode
+**/*.swp
+**/*.swo
+**/*~
+**/.DS_Store
+**/Thumbs.db
+**/*.log
