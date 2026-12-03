@@ -1,11 +1,13 @@
-from decimal import Decimal
 from datetime import date, datetime
+from decimal import Decimal
+from typing import Self
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.decimal_utils import quantize_money
+from app.core.enums import AccountType
 from app.core.utils import clean_name
-from app.models.enums import AccountType
+
 
 class AccountCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100, description="Название счёта")
@@ -42,14 +44,19 @@ class AccountUpdate(BaseModel):
     def validate_name(cls, v: str | None) -> str | None:
         return clean_name(v) if v is not None else None
 
-class AccountRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    @model_validator(mode="after")
+    def validate_not_empty(self) -> Self:
+        if self.name is None and self.account_type is None:
+            raise ValueError("Необходимо передать хотя бы одно поле для обновления.")
+        return self
 
+
+class AccountRead(BaseModel):
     id: int
     name: str
     account_type: AccountType
     currency: str
-    is_active: bool
+    is_archived: bool
     balance: Decimal
     balance_as_of: date
     created_at: datetime
