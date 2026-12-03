@@ -1,0 +1,40 @@
+from typing import Annotated
+
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.repositories.account_repo import AccountRepository
+from app.repositories.category_repo import CategoryRepository
+from app.repositories.operation_repo import OperationRepository
+from app.services.account_service import AccountService
+from app.services.category_service import CategoryService
+
+DbSession = Annotated[Session, Depends(get_db)]
+
+
+def get_account_repository(db: DbSession) -> AccountRepository:
+    return AccountRepository(db)
+
+
+def get_operation_repository(db: DbSession) -> OperationRepository:
+    return OperationRepository(db)
+
+
+def get_category_repository(db: DbSession) -> CategoryRepository:
+    return CategoryRepository(db)
+
+
+def get_account_service(
+    db: DbSession,
+    account_repo: Annotated[AccountRepository, Depends(get_account_repository)],
+    operation_repo: Annotated[OperationRepository, Depends(get_operation_repository)],
+) -> AccountService:
+    return AccountService(db=db, repo=account_repo, operation_repo=operation_repo)
+
+
+def get_category_service(
+    db: DbSession,
+    category_repo: Annotated[CategoryRepository, Depends(get_category_repository)],
+) -> CategoryService:
+    return CategoryService(db=db, repo=category_repo)
