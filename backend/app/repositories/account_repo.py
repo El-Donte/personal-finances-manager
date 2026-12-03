@@ -1,12 +1,12 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy.orm import Session
 from sqlalchemy import case, func, select
+from sqlalchemy.orm import Session
 
-from app.core.decimal_utils import quantize_money, ZERO_MONEY
+from app.core.decimal_utils import ZERO_MONEY, quantize_money
+from app.core.enums import OperationType
 from app.models import Account, FinancialOperation
-from app.models.enums import OperationType
 
 
 class AccountRepository:
@@ -16,10 +16,10 @@ class AccountRepository:
     def get_by_id(self, account_id: int) -> Account | None:
         return self.db.get(Account, account_id)
 
-    def list_accounts(self, is_archive: bool | None) -> list[Account]:
+    def list_accounts(self, is_archived: bool | None) -> list[Account]:
         stmt = select(Account)
-        if is_archive is not None:
-            stmt = stmt.where(Account.is_archived.is_(is_archive))
+        if is_archived is not None:
+            stmt = stmt.where(Account.is_archived.is_(is_archived))
         stmt = stmt.order_by(Account.is_archived.asc(), Account.created_at.asc(), Account.id.asc())
         return list(self.db.scalars(stmt).all())
 
@@ -27,26 +27,10 @@ class AccountRepository:
         self.db.add(account)
         return account
 
-    def add_opening_balance_operation(
-            self,
-            account_id: int,
-            amount: Decimal,
-            operation_date: date
-    ) -> FinancialOperation:
-        op = FinancialOperation(
-            account_id=account_id,
-            amount=quantize_money(amount),
-            operation_type=OperationType.OPENING_BALANCE.value,
-            operation_date=operation_date,
-            comment="Начальный остаток"
-        )
-        self.db.add(op)
-        return op
-
     def get_balances_map(
-            self,
-            account_ids: list[int],
-            as_of_date: date
+        self,
+        account_ids: list[int],
+        as_of_date: date,
     ) -> dict[int, Decimal]:
         if not account_ids:
             return {}
@@ -56,13 +40,14 @@ class AccountRepository:
                 FinancialOperation.operation_type.in_(
                     [
                         OperationType.OPENING_BALANCE.value,
-                        OperationType.EXPENSE.value,
                         OperationType.INCOME.value,
+                        OperationType.TRANSFER_IN.value,
                     ]
                 ),
                 FinancialOperation.amount,
             ),
-            (FinancialOperation.operation_type.in_(
+            (
+                FinancialOperation.operation_type.in_(
                     [
                         OperationType.EXPENSE.value,
                         OperationType.TRANSFER_OUT.value,
@@ -76,7 +61,7 @@ class AccountRepository:
         stmt = (
             select(
                 FinancialOperation.account_id,
-                func.coalesce(func.sum(signed_amount), ZERO_MONEY).label("balance")
+                func.coalesce(func.sum(signed_amount), ZERO_MONEY).label("balance"),
             )
             .where(
                 FinancialOperation.account_id.in_(account_ids),
@@ -89,7 +74,10 @@ class AccountRepository:
         result = {acc_id: ZERO_MONEY for acc_id in account_ids}
 
         for acc_id, balance in rows:
-            result[acc_id] = quantize_money(Decimal(balance))
+            decimal_balance = (
+                balance if isinstance(balance, Decimal) else Decimal(str(balance))
+            )
+            result[acc_id] = quantize_money(decimal_balance)
 
         return result
 

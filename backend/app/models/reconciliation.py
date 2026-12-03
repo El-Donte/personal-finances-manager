@@ -19,7 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.models.enums import ReconciliationStatus
+from app.core.enums import ReconciliationStatus
 
 if TYPE_CHECKING:
     from app.models.account import Account

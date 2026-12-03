@@ -22,7 +22,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.models.enums import ImportBatchStatus, ImportRowStatus
+from app.core.enums import ImportBatchStatus, ImportRowStatus
 
 if TYPE_CHECKING:
     from app.models.operation import FinancialOperation

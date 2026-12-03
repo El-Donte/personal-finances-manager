@@ -19,7 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.models.enums import CategoryType, PeriodType
+from app.core.enums import CategoryType, PeriodType
 
 if TYPE_CHECKING:
     from app.models.category import Category

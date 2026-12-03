@@ -17,7 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.models.enums import CategoryType
+from app.core.enums import CategoryType
 
 if TYPE_CHECKING:
     from app.models.budget import BudgetFact, BudgetPlan

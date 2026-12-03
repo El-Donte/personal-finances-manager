@@ -7,7 +7,7 @@ from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, String, f
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.models.enums import AccountType
+from app.core.enums import AccountType
 
 if TYPE_CHECKING:
     from app.models.operation import FinancialOperation

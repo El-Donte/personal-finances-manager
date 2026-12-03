@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 
 from app.models import Category
-from app.models.enums import CategoryType
+from app.core.enums import CategoryType
 
 
 class CategoryRepository:
@@ -47,4 +47,5 @@ class CategoryRepository:
         if exclude_id is not None:
             stmt = stmt.where(Category.id != exclude_id)
 
-        return self.db.scalar(stmt) is not None
+        result = self.db.execute(stmt.limit(1))
+        return result.scalar_one_or_none() is not None

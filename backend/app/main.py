@@ -5,10 +5,10 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.api.error_handler import register_error_handlers
 from app.api.v1.router import api_router
 from app.core.config import get_settings
-from app.core.error_handler import register_error_handlers
-from app.core.exceptions import AppError
+from app.core.exceptions import ServiceUnavailableError
 from app.core.logger import setup_logging
 from app.db.session import engine, get_db
 
@@ -42,11 +42,10 @@ app.include_router(api_router, prefix=settings.api_v1_prefix)
 def healthcheck(db: Session = Depends(get_db)) -> dict[str, str]:
     try:
         db.execute(text("SELECT 1"))
-    except Exception:
+    except Exception as exc:
         logger.exception("Database healthcheck failed")
-        raise AppError(
+        raise ServiceUnavailableError(
             code="DATABASE_UNAVAILABLE",
             message="База данных временно недоступна.",
-            status_code=503,
-        )
+        ) from exc
     return {"status": "ok", "database": "connected"}
