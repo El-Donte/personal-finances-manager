@@ -12,4 +12,4 @@ def evaluate_amount(
         payload: EvaluateAmountRequest,
 ) -> EvaluateAmount:
     amount = evaluate_expression(payload.expression)
-    return EvaluateAmount(amount=amount)
+    return EvaluateAmount(expression=payload.expression, amount=amount)

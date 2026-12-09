@@ -9,6 +9,7 @@ from app.repositories.category_repo import CategoryRepository
 from app.repositories.operation_repo import OperationRepository
 from app.services.account_service import AccountService
 from app.services.category_service import CategoryService
+from app.services.operation_service import OperationService
 
 DbSession = Annotated[Session, Depends(get_db)]
 
@@ -38,3 +39,17 @@ def get_category_service(
     category_repo: Annotated[CategoryRepository, Depends(get_category_repository)],
 ) -> CategoryService:
     return CategoryService(db=db, repo=category_repo)
+
+
+def get_operation_service(
+    db: DbSession,
+    operation_repo: Annotated[OperationRepository, Depends(get_operation_repository)],
+    account_service: Annotated[AccountService, Depends(get_account_service)],
+    category_service: Annotated[CategoryService, Depends(get_category_service)],
+) -> OperationService:
+    return OperationService(
+        db=db,
+        repo=operation_repo,
+        account_service=account_service,
+        category_service=category_service,
+    )
