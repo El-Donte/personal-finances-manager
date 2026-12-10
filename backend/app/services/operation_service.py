@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from typing import Protocol
 
 from sqlalchemy.orm import Session
 
@@ -24,6 +25,10 @@ from app.services.expression_parser import MAX_AMOUNT, evaluate_expression
 _MANUAL_OPERATION_TYPES = frozenset({OperationType.INCOME, OperationType.EXPENSE})
 
 
+class BudgetRecalculator(Protocol):
+    def recalculate_for_operation(self, category_id: int, operation_date: date) -> None: ...
+
+
 class OperationService:
     def __init__(
         self,
@@ -31,11 +36,13 @@ class OperationService:
         repo: OperationRepository,
         account_service: AccountService,
         category_service: CategoryService,
+        budget_service: BudgetRecalculator | None = None,
     ) -> None:
         self.db = db
         self.repo = repo
         self.account_service = account_service
         self.category_service = category_service
+        self.budget_service = budget_service
 
     @staticmethod
     def _to_read(operation: FinancialOperation) -> OperationRead:
