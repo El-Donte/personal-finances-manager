@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.error_handler import register_error_handlers
+from app.api.responses import build_error_responses
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.exceptions import ServiceUnavailableError
@@ -38,7 +39,12 @@ register_error_handlers(app)
 app.include_router(api_router, prefix=settings.api_v1_prefix)
 
 
-@app.get("/health", tags=["system"], summary="Проверка состояния API и БД")
+@app.get(
+    "/health",
+    tags=["system"],
+    responses=build_error_responses(503, 500),
+    summary="Проверка состояния API и БД",
+)
 def healthcheck(db: Session = Depends(get_db)) -> dict[str, str]:
     try:
         db.execute(text("SELECT 1"))

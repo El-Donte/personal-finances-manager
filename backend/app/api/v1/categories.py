@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Path, status
 
 from app.api.dependencies import get_category_service
+from app.api.responses import build_error_responses
 from app.core.enums import CategoryType
 from app.schemas.dto.category import CategoryRead, CategoryTreeNode, CategoryCreate, CategoryUpdate
 from app.services.category_service import CategoryService
@@ -48,6 +49,7 @@ def list_tree_categories(
     "",
     status_code=status.HTTP_201_CREATED,
     response_model=CategoryRead,
+    responses=build_error_responses(404, 409),
     summary="Создать категорию или подкатегорию",
 )
 def create_category(
@@ -59,6 +61,7 @@ def create_category(
 @router.get(
     "/{category_id}",
     response_model=CategoryRead,
+    responses=build_error_responses(404),
     summary="Получить категорию по ID",
 )
 def get_category(
@@ -67,7 +70,12 @@ def get_category(
 ) -> CategoryRead:
     return service.get_category(category_id)
 
-@router.patch("/{category_id}", response_model=CategoryRead, summary="Переименовать категорию")
+@router.patch(
+    "/{category_id}",
+    response_model=CategoryRead,
+    responses=build_error_responses(404, 409),
+    summary="Переименовать категорию",
+)
 def rename_category(
     service: CategoryServiceDep,
     category_id: CategoryIdPath,
@@ -79,6 +87,7 @@ def rename_category(
     "/{category_id}/deactivate",
     status_code=status.HTTP_200_OK,
     response_model=CategoryRead,
+    responses=build_error_responses(404),
     summary="Деактивировать категорию (вместо физического удаления)",
 )
 def deactivate_category(

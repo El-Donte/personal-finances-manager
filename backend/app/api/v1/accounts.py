@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, status
 
 from app.api.dependencies import get_account_service
+from app.api.responses import build_error_responses
 from app.schemas.dto.account import (
     AccountBalanceRead,
     AccountCreate,
@@ -39,6 +40,7 @@ def list_accounts(
     "",
     response_model=AccountRead,
     status_code=status.HTTP_201_CREATED,
+    responses=build_error_responses(409),
     summary="Создать счёт (с опциональным начальным остатком)",
 )
 def create_account(
@@ -48,7 +50,12 @@ def create_account(
     return service.create_account(payload)
 
 
-@router.get("/{account_id}", response_model=AccountRead, summary="Получить счёт по ID")
+@router.get(
+    "/{account_id}",
+    response_model=AccountRead,
+    responses=build_error_responses(404),
+    summary="Получить счёт по ID",
+)
 def get_account(
     account_id: AccountIdPath,
     service: AccountServiceDep,
@@ -57,7 +64,12 @@ def get_account(
     return service.get_account(account_id, as_of_date=as_of_date)
 
 
-@router.patch("/{account_id}", response_model=AccountRead, summary="Изменить название и тип счёта")
+@router.patch(
+    "/{account_id}",
+    response_model=AccountRead,
+    responses=build_error_responses(404, 409),
+    summary="Изменить название и тип счёта",
+)
 def update_account(
     account_id: AccountIdPath,
     payload: AccountUpdate,
@@ -66,7 +78,12 @@ def update_account(
     return service.update_account(account_id, payload)
 
 
-@router.post("/{account_id}/archive", response_model=AccountRead, summary="Архивировать счёт")
+@router.post(
+    "/{account_id}/archive",
+    response_model=AccountRead,
+    responses=build_error_responses(404),
+    summary="Архивировать счёт",
+)
 def archive_account(
     account_id: AccountIdPath,
     service: AccountServiceDep,
@@ -77,6 +94,7 @@ def archive_account(
 @router.get(
     "/{account_id}/balance",
     response_model=AccountBalanceRead,
+    responses=build_error_responses(404),
     summary="Получить расчётный остаток счёта на дату",
 )
 def get_account_balance(
