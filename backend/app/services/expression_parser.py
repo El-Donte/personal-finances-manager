@@ -1,8 +1,7 @@
 import ast
 import re
-from ast import Expression
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, DecimalException
+from decimal import Decimal, DecimalException, InvalidOperation
 
 from app.core.decimal_utils import ZERO_MONEY, quantize_money
 from app.core.exceptions import BusinessRuleError, ErrorDetailItem
@@ -24,9 +23,11 @@ _CHAR_REPLACEMENTS = str.maketrans(
 
 ALLOWED_CHARS_RE = re.compile(r"^[0-9.+\-*/() ]+$")
 
+
 @dataclass
 class _EvalState:
     nodes_visited: int = 0
+
 
 def _expression_error(
     message: str,
@@ -39,6 +40,7 @@ def _expression_error(
         details=[ErrorDetailItem(field=field, message=message)],
     )
 
+
 def _normalize_expression(expression: str) -> str:
     if not isinstance(expression, str):
         raise _expression_error("Сумма должна быть числом или арифметическим выражением.")
@@ -48,22 +50,27 @@ def _normalize_expression(expression: str) -> str:
         raise _expression_error("Поле суммы не может быть пустым.")
 
     if not ALLOWED_CHARS_RE.match(expression):
-        raise _expression_error("Выражение содержит недопустимые символы. Разрешены только числа, скобки и операции +, −, ×, ÷.")
-
+        raise _expression_error(
+            "Выражение содержит недопустимые символы. "
+            "Разрешены только числа, скобки и операции +, −, ×, ÷."
+        )
 
     if len(expression) > MAX_EXPRESSION_LENGTH:
-        raise _expression_error(f"Выражение слишком длинное (максимум {MAX_EXPRESSION_LENGTH} символов).")
+        raise _expression_error(
+            f"Выражение слишком длинное (максимум {MAX_EXPRESSION_LENGTH} символов)."
+        )
 
     return expression
 
-def _eval_num(node: ast.Constant, source: str):
+
+def _eval_num(node: ast.Constant, source: str) -> Decimal:
     if isinstance(node.value, bool) or not isinstance(node.value, (int, float)):
         raise _expression_error("Выражение может содержать только числовые значения.")
 
     if node.col_offset is None or node.end_col_offset is None:
         raise _expression_error("Не удалось разобрать числовое значение в выражении.")
 
-    raw_token = source[node.col_offset:node.end_col_offset]
+    raw_token = source[node.col_offset : node.end_col_offset]
     try:
         value = Decimal(raw_token)
     except InvalidOperation as exc:
@@ -74,7 +81,8 @@ def _eval_num(node: ast.Constant, source: str):
 
     return value
 
-def _eval_node(node: ast.AST, source: str, state: _EvalState ) -> Decimal:
+
+def _eval_node(node: ast.AST, source: str, state: _EvalState) -> Decimal:
     state.nodes_visited += 1
     if state.nodes_visited > MAX_AST_NODES:
         raise _expression_error("Выражение слишком сложное.")
@@ -114,21 +122,44 @@ def _eval_node(node: ast.AST, source: str, state: _EvalState ) -> Decimal:
 
     raise _expression_error("Некорректная конструкция в арифметическом выражении.")
 
+
+def _validate_bounds(value: Decimal, allow_zero: bool, field: str) -> None:
+    if not allow_zero and value <= ZERO_MONEY:
+        raise _expression_error(
+            "Сумма операции должна быть больше нуля.",
+            code="AMOUNT_MUST_BE_POSITIVE",
+            field=field,
+        )
+    if allow_zero and value < ZERO_MONEY:
+        raise _expression_error(
+            "Сумма не может быть отрицательной.",
+            code="AMOUNT_MUST_BE_NON_NEGATIVE",
+            field=field,
+        )
+    if value > MAX_AMOUNT:
+        raise _expression_error(
+            f"Сумма превышает максимально допустимое значение ({MAX_AMOUNT} ₽).",
+            code="AMOUNT_TOO_LARGE",
+            field=field,
+        )
+
+
 def evaluate_expression(
     expression: str,
     allow_zero: bool = False,
     field: str = "amount",
 ) -> Decimal:
-
     expression = _normalize_expression(expression)
     try:
         tree = ast.parse(expression, mode="eval")
     except (SyntaxError, RecursionError, MemoryError) as exc:
-        raise _expression_error("Некорректный синтаксис арифметического выражения.", field=field) from exc
+        raise _expression_error(
+            "Некорректный синтаксис арифметического выражения.", field=field
+        ) from exc
 
     try:
         raw_value = _eval_node(tree, expression, _EvalState())
-    except BusinessRuleError as exc:
+    except BusinessRuleError:
         raise
     except (DecimalException, ArithmeticError, RecursionError) as exc:
         raise _expression_error("Не удалось вычислить выражение.", field=field) from exc
@@ -136,31 +167,13 @@ def evaluate_expression(
     if not raw_value.is_finite():
         raise _expression_error("Результат вычисления выходит за допустимые пределы.", field=field)
 
+    _validate_bounds(raw_value, allow_zero=allow_zero, field=field)
+
     try:
         result = quantize_money(raw_value)
     except InvalidOperation as exc:
         raise _expression_error("Результат вычисления слишком велик.", field=field) from exc
 
-    if not allow_zero and result <= ZERO_MONEY:
-        raise _expression_error(
-            "Сумма операции должна быть больше нуля.",
-            code="AMOUNT_MUST_BE_POSITIVE",
-            field=field,
-        )
-    if allow_zero and result < ZERO_MONEY:
-        raise _expression_error(
-            "Сумма не может быть отрицательной.",
-            code="AMOUNT_MUST_BE_NON_NEGATIVE",
-            field=field,
-        )
-
-    if result > MAX_AMOUNT:
-        raise _expression_error(
-            f"Сумма превышает максимально допустимое значение ({MAX_AMOUNT} ₽).",
-            code="AMOUNT_TOO_LARGE",
-            field=field,
-        )
+    _validate_bounds(result, allow_zero=allow_zero, field=field)
 
     return result
-
-
