@@ -4,8 +4,10 @@ from app.api.responses import COMMON_ERROR_RESPONSES
 from app.api.v1.accounts import router as accounts_router
 from app.api.v1.categories import router as categories_router
 from app.api.v1.operations import router as operations_router
+from app.api.v1.transfers import router as transfers_router
 
 api_router = APIRouter(responses=COMMON_ERROR_RESPONSES)
 api_router.include_router(accounts_router)
 api_router.include_router(categories_router)
 api_router.include_router(operations_router)
+api_router.include_router(transfers_router)
