@@ -35,7 +35,7 @@ class CategoryService:
         return category
 
     @staticmethod
-    def _to_read(self, category: Category, is_effectively_active: bool) -> CategoryRead:
+    def _to_read(category: Category, is_effectively_active: bool) -> CategoryRead:
         return CategoryRead(
             id=category.id,
             parent_id=category.parent_category_id,
