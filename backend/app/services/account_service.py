@@ -28,7 +28,8 @@ class AccountService:
         self.repo = repo
         self.operation_repo = operation_repo
 
-    def _to_read(self, account: Account, balance: Decimal, as_of_date: date) -> AccountRead:
+    @staticmethod
+    def _to_read(account: Account, balance: Decimal, as_of_date: date) -> AccountRead:
         return AccountRead(
             id=account.id,
             name=account.name,
@@ -59,7 +60,8 @@ class AccountService:
             raise
         return account
 
-    def _ensure_not_archived(self, account: Account, message: str) -> Account:
+    @staticmethod
+    def _ensure_not_archived(account: Account, message: str) -> Account:
         if account.is_archived:
             raise BusinessRuleError(
                 code="ACCOUNT_ARCHIVED",

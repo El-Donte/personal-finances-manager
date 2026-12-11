@@ -19,5 +19,4 @@ COMMON_ERROR_RESPONSES: OpenAPIResponses = {
 
 
 def build_error_responses(*codes: int) -> OpenAPIResponses:
-    """Сформировать словарь OpenAPI-ответов для указанных HTTP-кодов ошибок."""
     return {code: _ERROR_CATALOG[code] for code in codes}

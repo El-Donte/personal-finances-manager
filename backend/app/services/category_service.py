@@ -34,6 +34,7 @@ class CategoryService:
             )
         return category
 
+    @staticmethod
     def _to_read(self, category: Category, is_effectively_active: bool) -> CategoryRead:
         return CategoryRead(
             id=category.id,
@@ -87,7 +88,7 @@ class CategoryService:
         by_id = {cat.id: cat for cat in categories}
         memo: dict[int, bool] = {}
 
-        def resolve(cat_id: int, visiting: set[int]) -> bool:
+        def resolve(cat_id: int, visits: set[int]) -> bool:
             if cat_id in memo:
                 return memo[cat_id]
             cat = by_id[cat_id]
@@ -97,15 +98,15 @@ class CategoryService:
             if cat.parent_category_id is None or cat.parent_category_id not in by_id:
                 memo[cat_id] = True
                 return True
-            if cat.parent_category_id in visiting:
+            if cat.parent_category_id in visits:
                 memo[cat_id] = False
                 return False
 
-            visiting.add(cat_id)
+            visits.add(cat_id)
             try:
-                res = resolve(cat.parent_category_id, visiting)
+                res = resolve(cat.parent_category_id, visits)
             finally:
-                visiting.remove(cat_id)
+                visits.remove(cat_id)
             memo[cat_id] = res
             return res
 
