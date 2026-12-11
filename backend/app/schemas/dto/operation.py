@@ -1,4 +1,3 @@
-import math
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal, Self
@@ -6,27 +5,9 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.enums import OperationType
+from app.core.utils import normalize_amount_input, normalize_comment
 
 ManualOperationType = Literal["income", "expense"]
-
-
-def _normalize_comment(comment: str | None) -> str | None:
-    if comment is None:
-        return None
-    comment = comment.strip()
-    return comment or None
-
-
-def _normalize_amount_input(value: object) -> object:
-    if isinstance(value, bool):
-        raise ValueError("Сумма должна быть числом или арифметическим выражением.")
-    if isinstance(value, float):
-        if not math.isfinite(value):
-            raise ValueError("Сумма должна быть конечным числом.")
-        return Decimal(str(value))
-    if isinstance(value, Decimal) and not value.is_finite():
-        raise ValueError("Сумма должна быть конечным числом.")
-    return value
 
 
 class OperationCreate(BaseModel):
@@ -47,12 +28,12 @@ class OperationCreate(BaseModel):
     @field_validator("amount", mode="before")
     @classmethod
     def validate_amount_type(cls, v: object) -> object:
-        return _normalize_amount_input(v)
+        return normalize_amount_input(v, allow_expression=True)
 
     @field_validator("comment")
     @classmethod
     def validate_comment(cls, v: str | None) -> str | None:
-        return _normalize_comment(v)
+        return normalize_comment(v)
 
 
 class OperationUpdate(BaseModel):
@@ -72,12 +53,12 @@ class OperationUpdate(BaseModel):
     def validate_amount_type(cls, v: object) -> object:
         if v is None:
             return None
-        return _normalize_amount_input(v)
+        return normalize_amount_input(v, allow_expression=True)
 
     @field_validator("comment")
     @classmethod
     def validate_comment(cls, v: str | None) -> str | None:
-        return _normalize_comment(v)
+        return normalize_comment(v)
 
     @model_validator(mode="after")
     def validate_update_fields(self) -> Self:
