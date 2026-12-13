@@ -1,12 +1,11 @@
 from datetime import date
-from decimal import Decimal, InvalidOperation
 from typing import Protocol
 
 from sqlalchemy.orm import Session
 
-from app.core.decimal_utils import ZERO_MONEY, quantize_money
 from app.core.enums import CategoryType, OperationType
 from app.core.exceptions import BusinessRuleError, ErrorDetailItem, NotFoundError
+from app.core.utils import resolve_amount
 from app.models import FinancialOperation
 from app.repositories.operation_repo import OperationRepository
 from app.schemas.dto.operation import (
@@ -20,11 +19,10 @@ from app.schemas.dto.operation import (
 )
 from app.services.account_service import AccountService
 from app.services.category_service import CategoryService
-from app.services.expression_parser import MAX_AMOUNT, evaluate_expression
 
 _MANUAL_OPERATION_TYPES = frozenset({OperationType.INCOME, OperationType.EXPENSE})
 
-
+#Заглушка!
 class BudgetRecalculator(Protocol):
     def recalculate_for_operation(self, category_id: int, operation_date: date) -> None: ...
 
@@ -45,7 +43,7 @@ class OperationService:
         self.budget_service = budget_service
 
     @staticmethod
-    def _to_read(operation: FinancialOperation) -> OperationRead:
+    def to_read(operation: FinancialOperation) -> OperationRead:
         return OperationRead(
             id=operation.id,
             account_id=operation.account_id,
@@ -116,74 +114,6 @@ class OperationService:
                 ),
             )
 
-    @staticmethod
-    def _amount_error(code: str, message: str) -> BusinessRuleError:
-        return BusinessRuleError(
-            code=code,
-            message=message,
-            details=[ErrorDetailItem(field="amount", message=message)],
-        )
-
-    @classmethod
-    def _resolve_amount(cls, amount: Decimal | str | int) -> Decimal:
-        if isinstance(amount, bool):
-            raise cls._amount_error(
-                "INVALID_AMOUNT_EXPRESSION",
-                "Сумма должна быть числом или арифметическим выражением.",
-            )
-
-        if isinstance(amount, str):
-            return evaluate_expression(amount, allow_zero=False, field="amount")
-
-        if isinstance(amount, int):
-            amount = Decimal(amount)
-
-        if not isinstance(amount, Decimal):
-            raise cls._amount_error(
-                "INVALID_AMOUNT_EXPRESSION",
-                "Сумма должна быть числом или арифметическим выражением.",
-            )
-
-        if not amount.is_finite():
-            raise cls._amount_error(
-                "INVALID_AMOUNT_EXPRESSION",
-                "Сумма операции выходит за допустимые пределы.",
-            )
-
-        if amount <= ZERO_MONEY:
-            raise cls._amount_error(
-                "AMOUNT_MUST_BE_POSITIVE",
-                "Сумма операции должна быть больше нуля.",
-            )
-
-        if amount > MAX_AMOUNT:
-            raise cls._amount_error(
-                "AMOUNT_TOO_LARGE",
-                f"Сумма превышает максимально допустимое значение ({MAX_AMOUNT} ₽).",
-            )
-
-        try:
-            result = quantize_money(amount)
-        except InvalidOperation as exc:
-            raise cls._amount_error(
-                "AMOUNT_TOO_LARGE",
-                f"Сумма превышает максимально допустимое значение ({MAX_AMOUNT} ₽).",
-            ) from exc
-
-        if result <= ZERO_MONEY:
-            raise cls._amount_error(
-                "AMOUNT_MUST_BE_POSITIVE",
-                "Сумма операции должна быть больше нуля.",
-            )
-
-        if result > MAX_AMOUNT:
-            raise cls._amount_error(
-                "AMOUNT_TOO_LARGE",
-                f"Сумма превышает максимально допустимое значение ({MAX_AMOUNT} ₽).",
-            )
-
-        return result
-
     def _recalculate_budget_targets(self, targets: list[tuple[int, date]]) -> None:
         if self.budget_service is None:
             return
@@ -220,16 +150,16 @@ class OperationService:
             total=total,
             offset=effective_filters.offset,
             limit=effective_filters.limit,
-            operations=[self._to_read(item) for item in items],
+            operations=[self.to_read(item) for item in items],
         )
 
     def get_operation(self, operation_id: int) -> OperationRead:
         operation = self._get_existing_operation(operation_id)
-        return self._to_read(operation)
+        return self.to_read(operation)
 
     def create_operation(self, data: OperationCreate) -> OperationCreateResponse:
         op_type = self._resolve_manual_operation_type(data.operation_type)
-        resolved_amount = self._resolve_amount(data.amount)
+        resolved_amount = resolve_amount(data.amount)
         account = self.account_service.ensure_account_is_active(data.account_id)
         category = self.category_service.ensure_usable_category(
             data.category_id,
@@ -278,7 +208,7 @@ class OperationService:
             )
 
         return OperationCreateResponse(
-            operation=self._to_read(created),
+            operation=self.to_read(created),
             duplicate_warning=duplicate_warning,
         )
 
@@ -308,7 +238,7 @@ class OperationService:
         old_date = operation.operation_date
 
         resolved_amount = (
-            self._resolve_amount(data.amount) if data.amount is not None else None
+            resolve_amount(data.amount) if data.amount is not None else None
         )
 
         if data.account_id is not None and data.account_id != operation.account_id:
@@ -357,7 +287,7 @@ class OperationService:
 
         self.db.expire(operation)
         updated = self._get_existing_operation(operation.id)
-        return self._to_read(updated)
+        return self.to_read(updated)
 
     def delete_operation(self, operation_id: int) -> None:
         operation = self._get_existing_operation(operation_id)

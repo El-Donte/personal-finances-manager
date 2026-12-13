@@ -1,5 +1,8 @@
 import math
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+
+from app.core.decimal_utils import MAX_AMOUNT, ZERO_MONEY, quantize_money
+from app.core.exceptions import BusinessRuleError, ErrorDetailItem
 
 
 def clean_name(name: str) -> str:
@@ -35,3 +38,79 @@ def normalize_amount_input(
     if isinstance(value, Decimal) and not value.is_finite():
         raise ValueError("Сумма должна быть конечным числом.")
     return value
+
+
+def amount_error(code: str, message: str) -> BusinessRuleError:
+    return BusinessRuleError(
+        code=code,
+        message=message,
+        details=[ErrorDetailItem(field="amount", message=message)],
+    )
+
+
+def resolve_amount(
+    amount: Decimal | str | int,
+    *,
+    allow_expression: bool = True,
+) -> Decimal:
+    invalid_type_msg = (
+        "Сумма должна быть числом или арифметическим выражением."
+        if allow_expression
+        else "Сумма должна быть числом."
+    )
+
+    if isinstance(amount, bool):
+        raise amount_error("INVALID_AMOUNT_EXPRESSION", invalid_type_msg)
+
+    if isinstance(amount, str):
+        if not allow_expression:
+            raise amount_error("INVALID_AMOUNT_EXPRESSION", invalid_type_msg)
+        from app.services.expression_parser import evaluate_expression
+
+        return evaluate_expression(amount, allow_zero=False, field="amount")
+
+    if isinstance(amount, int):
+        amount = Decimal(amount)
+
+    if not isinstance(amount, Decimal):
+        raise amount_error("INVALID_AMOUNT_EXPRESSION", invalid_type_msg)
+
+    if not amount.is_finite():
+        raise amount_error(
+            "INVALID_AMOUNT_EXPRESSION",
+            "Сумма операции выходит за допустимые пределы.",
+        )
+
+    if amount <= ZERO_MONEY:
+        raise amount_error(
+            "AMOUNT_MUST_BE_POSITIVE",
+            "Сумма операции должна быть больше нуля.",
+        )
+
+    if amount > MAX_AMOUNT:
+        raise amount_error(
+            "AMOUNT_TOO_LARGE",
+            f"Сумма превышает максимально допустимое значение ({MAX_AMOUNT} ₽).",
+        )
+
+    try:
+        result = quantize_money(amount)
+    except InvalidOperation as exc:
+        raise amount_error(
+            "AMOUNT_TOO_LARGE",
+            f"Сумма превышает максимально допустимое значение ({MAX_AMOUNT} ₽).",
+        ) from exc
+
+    if result <= ZERO_MONEY:
+        raise amount_error(
+            "AMOUNT_MUST_BE_POSITIVE",
+            "Сумма операции должна быть больше нуля.",
+        )
+
+    if result > MAX_AMOUNT:
+        raise amount_error(
+            "AMOUNT_TOO_LARGE",
+            f"Сумма превышает максимально допустимое значение ({MAX_AMOUNT} ₽).",
+        )
+
+    return result

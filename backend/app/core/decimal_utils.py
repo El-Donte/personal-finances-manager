@@ -1,7 +1,8 @@
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 MONEY_QUANT = Decimal("0.01")
 ZERO_MONEY = Decimal("0.00")
+MAX_AMOUNT = Decimal("999999999999.99")
 
 
 def quantize_money(value: Decimal) -> Decimal:

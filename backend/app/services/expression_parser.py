@@ -3,12 +3,11 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal, DecimalException, InvalidOperation
 
-from app.core.decimal_utils import ZERO_MONEY, quantize_money
+from app.core.decimal_utils import MAX_AMOUNT, ZERO_MONEY, quantize_money
 from app.core.exceptions import BusinessRuleError, ErrorDetailItem
 
 MAX_EXPRESSION_LENGTH = 200
 MAX_AST_NODES = 100
-MAX_AMOUNT = Decimal("999999999999.99")
 
 _CHAR_REPLACEMENTS = str.maketrans(
     {
