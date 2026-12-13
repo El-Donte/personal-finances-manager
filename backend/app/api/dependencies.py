@@ -7,9 +7,11 @@ from app.db.session import get_db
 from app.repositories.account_repo import AccountRepository
 from app.repositories.category_repo import CategoryRepository
 from app.repositories.operation_repo import OperationRepository
+from app.repositories.transfer_repo import TransferRepository
 from app.services.account_service import AccountService
 from app.services.category_service import CategoryService
 from app.services.operation_service import OperationService
+from app.services.transfer_service import TransferService
 
 DbSession = Annotated[Session, Depends(get_db)]
 
@@ -24,6 +26,10 @@ def get_operation_repository(db: DbSession) -> OperationRepository:
 
 def get_category_repository(db: DbSession) -> CategoryRepository:
     return CategoryRepository(db)
+
+
+def get_transfer_repository(db: DbSession) -> TransferRepository:
+    return TransferRepository(db)
 
 
 def get_account_service(
@@ -52,4 +58,18 @@ def get_operation_service(
         repo=operation_repo,
         account_service=account_service,
         category_service=category_service,
+    )
+
+
+def get_transfer_service(
+    db: DbSession,
+    transfer_repo: Annotated[TransferRepository, Depends(get_transfer_repository)],
+    operation_repo: Annotated[OperationRepository, Depends(get_operation_repository)],
+    account_service: Annotated[AccountService, Depends(get_account_service)],
+) -> TransferService:
+    return TransferService(
+        db=db,
+        repo=transfer_repo,
+        operation_repo=operation_repo,
+        account_service=account_service,
     )
