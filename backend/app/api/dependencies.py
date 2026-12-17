@@ -7,10 +7,12 @@ from app.db.session import get_db
 from app.repositories.account_repo import AccountRepository
 from app.repositories.category_repo import CategoryRepository
 from app.repositories.operation_repo import OperationRepository
+from app.repositories.reconciliation_repo import ReconciliationRepository
 from app.repositories.transfer_repo import TransferRepository
 from app.services.account_service import AccountService
 from app.services.category_service import CategoryService
 from app.services.operation_service import OperationService
+from app.services.reconciliation_service import ReconciliationService
 from app.services.transfer_service import TransferService
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -30,6 +32,10 @@ def get_category_repository(db: DbSession) -> CategoryRepository:
 
 def get_transfer_repository(db: DbSession) -> TransferRepository:
     return TransferRepository(db)
+
+
+def get_reconciliation_repository(db: DbSession) -> ReconciliationRepository:
+    return ReconciliationRepository(db)
 
 
 def get_account_service(
@@ -71,5 +77,19 @@ def get_transfer_service(
         db=db,
         repo=transfer_repo,
         operation_repo=operation_repo,
+        account_service=account_service,
+    )
+
+
+def get_reconciliation_service(
+    db: DbSession,
+    reconciliation_repo: Annotated[
+        ReconciliationRepository, Depends(get_reconciliation_repository)
+    ],
+    account_service: Annotated[AccountService, Depends(get_account_service)],
+) -> ReconciliationService:
+    return ReconciliationService(
+        db=db,
+        repo=reconciliation_repo,
         account_service=account_service,
     )
