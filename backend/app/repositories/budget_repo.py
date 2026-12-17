@@ -1,9 +1,12 @@
-from datetime import date
+from datetime import date, datetime, timezone
+from decimal import Decimal
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, joinedload
 
-from app.models import BudgetPeriod
+from app.core.decimal_utils import ZERO_MONEY, quantize_money
+from app.core.enums import OperationType
+from app.models import BudgetFact, BudgetPeriod, BudgetPlan, FinancialOperation
 
 
 class BudgetRepository:
@@ -51,3 +54,114 @@ class BudgetRepository:
         )
 
         return list(self.db.scalars(stmt).all())
+
+    def add_fact(self, fact: BudgetFact) -> BudgetFact:
+        self.db.add(fact)
+        return fact
+
+    def delete_fact(self, fact: BudgetFact) -> None:
+        self.db.delete(fact)
+
+    def get_plan(self, period_id: int, category_id: int) -> BudgetPlan | None:
+        stmt = select(BudgetPlan).where(
+            BudgetPlan.period_id == period_id,
+            BudgetPlan.category_id == category_id,
+        )
+        return self.db.scalar(stmt)
+
+    def get_fact(self, period_id: int, category_id: int) -> BudgetFact | None:
+        stmt = select(BudgetFact).where(
+            BudgetFact.period_id == period_id,
+            BudgetFact.category_id == category_id,
+        )
+        return self.db.scalar(stmt)
+
+    def list_facts_by_period(self, period_id: int) -> list[BudgetFact]:
+        stmt = (
+            select(BudgetFact)
+            .options(joinedload(BudgetFact.category))
+            .where(BudgetFact.period_id == period_id)
+            .order_by(BudgetFact.category_id.asc(), BudgetFact.id.asc())
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def upsert_fact(
+        self,
+        *,
+        period_id: int,
+        category_id: int,
+        plan_id: int | None,
+        actual_amount: Decimal,
+        variance_amount: Decimal | None,
+        execution_percent: Decimal | None,
+        calculated_at: datetime | None = None,
+    ) -> BudgetFact:
+        fact = self.get_fact(period_id, category_id)
+        now = calculated_at or datetime.now(timezone.utc)
+        if fact is None:
+            fact = BudgetFact(
+                period_id=period_id,
+                category_id=category_id,
+                plan_id=plan_id,
+                actual_amount=actual_amount,
+                variance_amount=variance_amount,
+                execution_percent=execution_percent,
+                calculated_at=now,
+            )
+            self.db.add(fact)
+        else:
+            fact.plan_id = plan_id
+            fact.actual_amount = actual_amount
+            fact.variance_amount = variance_amount
+            fact.execution_percent = execution_percent
+            fact.calculated_at = now
+        return fact
+
+    def sum_expenses_by_category(
+        self,
+        category_id: int,
+        date_from: date,
+        date_to: date,
+    ) -> Decimal:
+        stmt = select(
+            func.coalesce(func.sum(FinancialOperation.amount), ZERO_MONEY)
+        ).where(
+            FinancialOperation.operation_type == OperationType.EXPENSE.value,
+            FinancialOperation.category_id == category_id,
+            FinancialOperation.operation_date >= date_from,
+            FinancialOperation.operation_date <= date_to,
+        )
+        raw_total = self.db.scalar(stmt)
+        if raw_total is None:
+            return ZERO_MONEY
+        total = raw_total if isinstance(raw_total, Decimal) else Decimal(str(raw_total))
+        return quantize_money(total)
+
+    def sum_expenses_by_categories_in_range(
+        self,
+        date_from: date,
+        date_to: date,
+    ) -> dict[int, Decimal]:
+        stmt = (
+            select(
+                FinancialOperation.category_id,
+                func.coalesce(func.sum(FinancialOperation.amount), ZERO_MONEY),
+            )
+            .where(
+                FinancialOperation.operation_type == OperationType.EXPENSE.value,
+                FinancialOperation.category_id.is_not(None),
+                FinancialOperation.operation_date >= date_from,
+                FinancialOperation.operation_date <= date_to,
+            )
+            .group_by(FinancialOperation.category_id)
+        )
+        rows = self.db.execute(stmt).all()
+        result: dict[int, Decimal] = {}
+        for cat_id, raw_total in rows:
+            if cat_id is None:
+                continue
+            total = (
+                raw_total if isinstance(raw_total, Decimal) else Decimal(str(raw_total))
+            )
+            result[cat_id] = quantize_money(total)
+        return result

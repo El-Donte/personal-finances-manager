@@ -5,11 +5,13 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.repositories.account_repo import AccountRepository
+from app.repositories.budget_repo import BudgetRepository
 from app.repositories.category_repo import CategoryRepository
 from app.repositories.operation_repo import OperationRepository
 from app.repositories.reconciliation_repo import ReconciliationRepository
 from app.repositories.transfer_repo import TransferRepository
 from app.services.account_service import AccountService
+from app.services.budget_service import BudgetService
 from app.services.category_service import CategoryService
 from app.services.operation_service import OperationService
 from app.services.reconciliation_service import ReconciliationService
@@ -38,6 +40,10 @@ def get_reconciliation_repository(db: DbSession) -> ReconciliationRepository:
     return ReconciliationRepository(db)
 
 
+def get_budget_repository(db: DbSession) -> BudgetRepository:
+    return BudgetRepository(db)
+
+
 def get_account_service(
     db: DbSession,
     account_repo: Annotated[AccountRepository, Depends(get_account_repository)],
@@ -53,17 +59,26 @@ def get_category_service(
     return CategoryService(db=db, repo=category_repo)
 
 
+def get_budget_service(
+    db: DbSession,
+    budget_repo: Annotated[BudgetRepository, Depends(get_budget_repository)],
+) -> BudgetService:
+    return BudgetService(db=db, repo=budget_repo)
+
+
 def get_operation_service(
     db: DbSession,
     operation_repo: Annotated[OperationRepository, Depends(get_operation_repository)],
     account_service: Annotated[AccountService, Depends(get_account_service)],
     category_service: Annotated[CategoryService, Depends(get_category_service)],
+    budget_service: Annotated[BudgetService, Depends(get_budget_service)],
 ) -> OperationService:
     return OperationService(
         db=db,
         repo=operation_repo,
         account_service=account_service,
         category_service=category_service,
+        budget_service=budget_service,
     )
 
 

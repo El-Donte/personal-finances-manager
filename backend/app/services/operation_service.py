@@ -18,13 +18,10 @@ from app.schemas.dto.operation import (
     OperationUpdate,
 )
 from app.services.account_service import AccountService
+from app.services.budget_service import BudgetService
 from app.services.category_service import CategoryService
 
 _MANUAL_OPERATION_TYPES = frozenset({OperationType.INCOME, OperationType.EXPENSE})
-
-#Заглушка!
-class BudgetRecalculator(Protocol):
-    def recalculate_for_operation(self, category_id: int, operation_date: date) -> None: ...
 
 
 class OperationService:
@@ -34,7 +31,7 @@ class OperationService:
         repo: OperationRepository,
         account_service: AccountService,
         category_service: CategoryService,
-        budget_service: BudgetRecalculator | None = None,
+        budget_service: BudgetService,
     ) -> None:
         self.db = db
         self.repo = repo
