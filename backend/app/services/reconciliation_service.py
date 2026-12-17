@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from app.core.decimal_utils import MAX_AMOUNT, ZERO_MONEY, quantize_money
 from app.core.enums import ReconciliationStatus
 from app.core.exceptions import BusinessRuleError, ErrorDetailItem
+from app.core.utils import validate_date_range
 from app.models import Reconciliation
 from app.repositories.reconciliation_repo import ReconciliationRepository
 from app.schemas.dto.reconciliation import (
@@ -45,24 +46,6 @@ class ReconciliationService:
             note=reconciliation.note,
             created_at=reconciliation.created_at,
         )
-
-    @staticmethod
-    def _validate_date_range(filters: ReconciliationFilter) -> None:
-        if (
-            filters.date_from is not None
-            and filters.date_to is not None
-            and filters.date_to < filters.date_from
-        ):
-            raise BusinessRuleError(
-                code="INVALID_DATE_RANGE",
-                message="Дата окончания периода не может быть раньше даты начала.",
-                details=[
-                    ErrorDetailItem(
-                        field="date_to",
-                        message="Укажите дату окончания не раньше даты начала.",
-                    )
-                ],
-            )
 
     def create_reconciliation(self, data: ReconciliationCreate) -> ReconciliationRead:
         account = self.account_service.ensure_account_is_active(data.account_id)
@@ -135,7 +118,7 @@ class ReconciliationService:
         filters: ReconciliationFilter | None = None,
     ) -> ReconciliationListResponse:
         effective_filters = filters or ReconciliationFilter()
-        self._validate_date_range(effective_filters)
+        validate_date_range(effective_filters)
 
         items, total = self.repo.list_reconciliations(effective_filters)
         return ReconciliationListResponse(

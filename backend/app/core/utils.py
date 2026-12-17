@@ -1,4 +1,5 @@
 import math
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from app.core.decimal_utils import MAX_AMOUNT, ZERO_MONEY, quantize_money
@@ -114,3 +115,21 @@ def resolve_amount(
         )
 
     return result
+
+
+def validate_date_range(date_from: date, date_to: date) -> None:
+    if (
+        date_from is not None
+        and date_to is not None
+        and date_to < date_from
+    ):
+        raise BusinessRuleError(
+            code="INVALID_DATE_RANGE",
+            message="Дата окончания периода не может быть раньше даты начала.",
+            details=[
+                ErrorDetailItem(
+                    field="date_to",
+                    message="Укажите дату окончания не раньше даты начала.",
+                )
+            ],
+        )
