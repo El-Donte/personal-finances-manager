@@ -118,7 +118,7 @@ class ReconciliationService:
         filters: ReconciliationFilter | None = None,
     ) -> ReconciliationListResponse:
         effective_filters = filters or ReconciliationFilter()
-        validate_date_range(effective_filters)
+        validate_date_range(effective_filters.date_from, effective_filters.date_to)
 
         items, total = self.repo.list_reconciliations(effective_filters)
         return ReconciliationListResponse(

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -139,7 +139,7 @@ class BudgetRepository:
         calculated_at: datetime | None = None,
     ) -> BudgetFact:
         fact = self.get_fact(period_id, category_id)
-        now = calculated_at or datetime.now(timezone.utc)
+        now = calculated_at or datetime.now(UTC)
         if fact is None:
             fact = BudgetFact(
                 period_id=period_id,

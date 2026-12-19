@@ -1,11 +1,10 @@
 from datetime import date
-from typing import Protocol
 
 from sqlalchemy.orm import Session
 
 from app.core.enums import CategoryType, OperationType
 from app.core.exceptions import BusinessRuleError, ErrorDetailItem, NotFoundError
-from app.core.utils import resolve_amount
+from app.core.utils import resolve_amount, validate_date_range
 from app.models import FinancialOperation
 from app.repositories.operation_repo import OperationRepository
 from app.schemas.dto.operation import (
@@ -112,8 +111,6 @@ class OperationService:
             )
 
     def _recalculate_budget_targets(self, targets: list[tuple[int, date]]) -> None:
-        if self.budget_service is None:
-            return
         seen: set[tuple[int, date]] = set()
         for category_id, operation_date in targets:
             key = (category_id, operation_date)
@@ -126,21 +123,7 @@ class OperationService:
 
     def list_operations(self, filters: OperationFilter | None = None) -> OperationListResponse:
         effective_filters = filters or OperationFilter()
-        if (
-            effective_filters.date_from is not None
-            and effective_filters.date_to is not None
-            and effective_filters.date_to < effective_filters.date_from
-        ):
-            raise BusinessRuleError(
-                code="INVALID_DATE_RANGE",
-                message="Дата окончания периода не может быть раньше даты начала.",
-                details=[
-                    ErrorDetailItem(
-                        field="date_to",
-                        message="Укажите дату окончания не раньше даты начала.",
-                    )
-                ],
-            )
+        validate_date_range(effective_filters.date_from, effective_filters.date_to)
 
         items, total = self.repo.list_operations(effective_filters)
         return OperationListResponse(

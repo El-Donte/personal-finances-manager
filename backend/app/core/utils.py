@@ -117,7 +117,7 @@ def resolve_amount(
     return result
 
 
-def validate_date_range(date_from: date, date_to: date) -> None:
+def validate_date_range(date_from: date | None, date_to: date | None) -> None:
     if (
         date_from is not None
         and date_to is not None
