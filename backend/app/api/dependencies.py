@@ -62,8 +62,13 @@ def get_category_service(
 def get_budget_service(
     db: DbSession,
     budget_repo: Annotated[BudgetRepository, Depends(get_budget_repository)],
+    category_service: Annotated[CategoryService, Depends(get_category_service)],
 ) -> BudgetService:
-    return BudgetService(db=db, repo=budget_repo)
+    return BudgetService(
+        db=db,
+        repo=budget_repo,
+        category_service=category_service,
+    )
 
 
 def get_operation_service(

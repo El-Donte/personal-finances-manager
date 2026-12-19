@@ -62,12 +62,54 @@ class BudgetRepository:
     def delete_fact(self, fact: BudgetFact) -> None:
         self.db.delete(fact)
 
+    def add_plan(self, plan: BudgetPlan) -> BudgetPlan:
+        self.db.add(plan)
+        return plan
+
+    def delete_plan(self, plan: BudgetPlan) -> None:
+        self.db.delete(plan)
+
     def get_plan(self, period_id: int, category_id: int) -> BudgetPlan | None:
-        stmt = select(BudgetPlan).where(
-            BudgetPlan.period_id == period_id,
-            BudgetPlan.category_id == category_id,
+        stmt = (
+            select(BudgetPlan)
+            .options(joinedload(BudgetPlan.category))
+            .where(
+                BudgetPlan.period_id == period_id,
+                BudgetPlan.category_id == category_id,
+            )
         )
         return self.db.scalar(stmt)
+
+    def list_plans_by_period(self, period_id: int) -> list[BudgetPlan]:
+        stmt = (
+            select(BudgetPlan)
+            .options(joinedload(BudgetPlan.category))
+            .where(BudgetPlan.period_id == period_id)
+            .order_by(BudgetPlan.category_id.asc(), BudgetPlan.id.asc())
+        )
+        return list(self.db.scalars(stmt).all())
+
+    def upsert_plan(
+        self,
+        *,
+        period_id: int,
+        category_id: int,
+        plan_type: str,
+        planned_amount: Decimal,
+    ) -> BudgetPlan:
+        plan = self.get_plan(period_id, category_id)
+        if plan is None:
+            plan = BudgetPlan(
+                period_id=period_id,
+                category_id=category_id,
+                plan_type=plan_type,
+                planned_amount=planned_amount,
+            )
+            self.db.add(plan)
+        else:
+            plan.plan_type = plan_type
+            plan.planned_amount = planned_amount
+        return plan
 
     def get_fact(self, period_id: int, category_id: int) -> BudgetFact | None:
         stmt = select(BudgetFact).where(
