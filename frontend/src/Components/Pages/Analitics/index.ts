@@ -1,0 +1,1 @@
+export { AnaliticsPage } from './Analitics';

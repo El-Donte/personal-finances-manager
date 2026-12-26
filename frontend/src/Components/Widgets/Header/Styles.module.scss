@@ -1,0 +1,27 @@
+.header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-inline: 16px;
+  padding-block: 8px;
+  margin-block-end: 8px;
+}
+
+.head {
+  font-size: 20px;
+  color: white;
+  font-weight: 600;
+}
+
+.logoContainer {
+  width: 44px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+}
+
+.logo {
+  height: 40px;
+}

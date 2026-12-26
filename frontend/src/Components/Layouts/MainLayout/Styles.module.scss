@@ -1,0 +1,143 @@
+.container {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+  max-width: 100vw;
+}
+
+.leftLinks {
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  height: 100vh;
+  background-color: #00c8b3;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.mainContent {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.userInfo {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 13px;
+  justify-self: flex-end;
+  margin-inline-start: 7px;
+  margin-block-start: auto;
+  margin-block-end: 9px;
+}
+
+.avatar {
+  width: 45px;
+}
+
+.userName {
+  font-size: 20px;
+  color: white;
+  font-weight: 500;
+}
+
+.pageHeader {
+  padding-inline: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-start: 20px;
+  margin-block-end: 15px;
+  margin-inline: 12px;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 400;
+}
+
+.notificationButton {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  .container {
+    flex-direction: column;
+  }
+  .leftLinks {
+    width: 100%;
+    height: auto;
+    overflow-x: auto;
+  }
+  .leftLinks > header,
+  .userInfo {
+    display: none;
+  }
+  .mainContent {
+    min-height: 0;
+  }
+}
+.leftLinks {
+  overflow-y: auto;
+}
+.mainContent {
+  container-type: inline-size;
+}
+.pageHeader {
+  position: sticky;
+  top: 0;
+  background: white;
+  margin: 0;
+  min-height: 68px;
+  padding: 12px var(--gap);
+  z-index: 2;
+}
+.notificationButton {
+  padding: 8px;
+  display: grid;
+  place-items: center;
+}
+.popup {
+  position: fixed;
+  inset: 62px var(--gap) auto auto;
+  margin: 0;
+  width: min(370px, calc(100vw - 32px));
+  max-height: calc(100dvh - 95px);
+  overflow: auto;
+  background: white;
+  border: 1px solid #ebe7eb;
+  border-radius: 12px;
+  padding: 0;
+  box-shadow: 0 12px 38px #153e4024;
+  > div {
+    border: none;
+    min-height: 0;
+    padding-block: 6px;
+  }
+  > button {
+    position: absolute;
+    right: 8px;
+    top: 9px;
+    background: white;
+    color: #555;
+    font-size: 22px;
+    border: none;
+    cursor: pointer;
+    width: 34px;
+    height: 34px;
+  }
+}
+@media (max-width: 720px) {
+  .popup {
+    top: 118px;
+    max-height: calc(100dvh - 136px);
+  }
+  .leftLinks {
+    overflow-y: hidden;
+  }
+}

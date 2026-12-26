@@ -1,0 +1,23 @@
+.mainPage {
+  padding: 24px var(--gap) 54px;
+  display: grid;
+  gap: 28px;
+}
+.chartContainer,
+.tablesContainer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.tablesContainer {
+  grid-template-columns: minmax(0, 687fr) minmax(0, 363fr);
+}
+@media (max-width: 1100px) {
+  .chartContainer,
+  .tablesContainer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mainPage {
+    padding-inline: 20px;
+  }
+}

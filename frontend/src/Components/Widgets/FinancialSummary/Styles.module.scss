@@ -1,0 +1,43 @@
+.cardContainer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-auto-rows: minmax(100px, auto);
+  gap: 16px;
+  padding-block: 19.5px;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: min-content 1fr;
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    'icon title'
+    'icon balance';
+  align-items: center;
+  padding-inline: 16px;
+  column-gap: 10px;
+  row-gap: 2.5px;
+}
+
+.cardIcon {
+  grid-area: icon;
+  align-self: center;
+  height: 48px;
+  width: 48px;
+}
+
+.cardTitle {
+  grid-area: title;
+  font-size: 16px;
+  font-weight: 500;
+  margin: 0;
+  align-self: end;
+}
+
+.cardBalance {
+  grid-area: balance;
+  font-size: 20px;
+  font-weight: 400;
+  margin: 0;
+  align-self: start;
+}

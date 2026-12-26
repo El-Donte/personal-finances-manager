@@ -1,0 +1,23 @@
+.chartCard {
+  width: 100%;
+  min-width: 0;
+  height: 300px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.chartTitle {
+  margin: 0 0 12px 0;
+  font-size: 20px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.chartWrapper {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  width: 100%;
+}
