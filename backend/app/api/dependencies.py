@@ -126,10 +126,12 @@ def get_import_service(
     import_repo: Annotated[ImportRepository, Depends(get_import_repository)],
     account_service: Annotated[AccountService, Depends(get_account_service)],
     category_service: Annotated[CategoryService, Depends(get_category_service)],
+    budget_service: Annotated[BudgetService, Depends(get_budget_service)],
 ) -> ImportService:
     return ImportService(
         db=db,
         repo=import_repo,
         account_service=account_service,
         category_service=category_service,
+        budget_service=budget_service,
     )

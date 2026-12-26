@@ -2,12 +2,13 @@ from collections.abc import Collection, Sequence
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import OperationType
 from app.models import FinancialOperation
 from app.models.import_data import ImportBatch, ImportRow
+from app.schemas.dto.import_data import ImportPreviewFilter
 
 
 class ImportRepository:
@@ -56,4 +57,28 @@ class ImportRepository:
 
         rows = self.db.execute(stmt).all()
         return [(row[0], row[1], row[2], row[3]) for row in rows]
+
+    def get_row_status_counts(self, batch_id: int) -> dict[str, int]:
+        stmt = (
+            select(ImportRow.row_status, func.count(ImportRow.id))
+            .where(ImportRow.import_batch_id == batch_id)
+            .group_by(ImportRow.row_status)
+        )
+
+        return {row[0]: int(row[1]) for row in self.db.execute(stmt).all()}
+
+    def list_rows(self, batch_id: int, filters: ImportPreviewFilter) -> list[ImportRow]:
+        conditions = [ImportRow.import_batch_id == batch_id]
+        if filters.row_status is not None:
+            conditions.append(ImportRow.row_status == filters.row_status.value)
+
+        stmt = (
+            select(ImportRow)
+            .where(*conditions)
+            .order_by(ImportRow.row_number.asc())
+            .limit(filters.limit)
+            .offset(filters.offset)
+        )
+
+        return list(self.db.scalars(stmt).all())
 

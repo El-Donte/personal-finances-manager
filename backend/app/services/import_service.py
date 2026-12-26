@@ -2,6 +2,7 @@ import codecs
 import csv
 import hashlib
 import io
+import logging
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
@@ -12,18 +13,29 @@ from sqlalchemy.orm import Session
 from app.core.decimal_utils import quantize_money
 from app.core.enums import ImportBatchStatus, ImportRowStatus, OperationType
 from app.core.exceptions import BusinessRuleError, ErrorDetailItem, NotFoundError
-from app.core.utils import resolve_amount
+from app.core.utils import normalize_comment, resolve_amount
 from app.models.import_data import ImportBatch, ImportRow
+from app.models.operation import FinancialOperation
 from app.repositories.import_repo import ImportRepository
+from app.schemas.dto.account import AccountRead
 from app.schemas.dto.category import CategoryRead
 from app.schemas.dto.import_data import (
+    ImportBatchRead,
     ImportBatchUploadResponse,
     ImportColumnMapping,
+    ImportCommitResponse,
     ImportMappingRequest,
     ImportMappingResponse,
+    ImportPreviewFilter,
+    ImportPreviewResponse,
+    ImportRowRead,
+    ImportStatusSummary,
 )
 from app.services.account_service import AccountService
+from app.services.budget_service import BudgetService
 from app.services.category_service import CategoryService
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_CSV_EXTENSIONS = frozenset({".csv"})
 ALLOWED_CSV_CONTENT_TYPES = frozenset(
@@ -251,11 +263,13 @@ class ImportService:
         repo: ImportRepository,
         account_service: AccountService,
         category_service: CategoryService,
+        budget_service: BudgetService,
     ) -> None:
         self.db = db
         self.repo = repo
         self.account_service = account_service
         self.category_service = category_service
+        self.budget_service = budget_service
 
     def upload_csv(
         self,
@@ -306,13 +320,116 @@ class ImportService:
             created_at=batch.created_at,
         )
 
-    def _get_mappable_batch(self, batch_id: int) -> ImportBatch:
+    def _get_existing_batch(self, batch_id: int) -> ImportBatch:
         batch = self.repo.get_batch_by_id(batch_id)
         if batch is None:
             raise NotFoundError(
                 code="IMPORT_BATCH_NOT_FOUND",
                 message=f"Пакет импорта с идентификатором {batch_id} не найден.",
             )
+        return batch
+
+    def _build_summary(self, batch_id: int) -> tuple[ImportStatusSummary, dict[str, int]]:
+        counts = self.repo.get_row_status_counts(batch_id)
+        summary = ImportStatusSummary(
+            total_rows=sum(counts.values()),
+            **counts,
+        )
+        return summary, counts
+
+    def _build_reference_lookups(
+        self,
+        account_mapping: dict[str, int],
+        category_mapping: dict[str, int],
+        *,
+        strict: bool,
+    ) -> tuple[dict[str, AccountRead], dict[str, CategoryRead], dict[str, int]]:
+        all_categories = self.category_service.list_categories(only_active=False)
+        categories_by_id = {cat.id: cat for cat in all_categories}
+        if strict:
+            for category_id in category_mapping.values():
+                category = categories_by_id.get(category_id)
+                if category is None:
+                    raise NotFoundError(
+                        code="CATEGORY_NOT_FOUND",
+                        message=f"Категория с идентификатором {category_id} не найдена.",
+                    )
+                if not category.is_effectively_active:
+                    raise BusinessRuleError(
+                        code="CATEGORY_INACTIVE",
+                        message=(
+                            f"Категория «{category.name}» "
+                            "(или её родительская категория) деактивирована."
+                        ),
+                    )
+
+        all_accounts = self.account_service.list_accounts(is_archived=None)
+        accounts_by_id = {acc.id: acc for acc in all_accounts}
+        if strict:
+            for account_id in account_mapping.values():
+                account = accounts_by_id.get(account_id)
+                if account is None:
+                    raise NotFoundError(
+                        code="ACCOUNT_NOT_FOUND",
+                        message=f"Счёт с идентификатором {account_id} не найден.",
+                    )
+                if account.is_archived:
+                    raise BusinessRuleError(
+                        code="ACCOUNT_ARCHIVED",
+                        message=(
+                            f"Счёт «{account.name}» находится в архиве "
+                            "и недоступен для новых операций."
+                        ),
+                    )
+
+        active_accounts = [acc for acc in all_accounts if not acc.is_archived]
+        account_lookup = {acc.name.strip().lower(): acc for acc in active_accounts}
+        for raw_name, account_id in account_mapping.items():
+            account = accounts_by_id.get(account_id)
+            if account is not None and not account.is_archived:
+                account_lookup[raw_name.lower()] = account
+
+        active_categories = [cat for cat in all_categories if cat.is_effectively_active]
+        active_category_counts: dict[str, int] = {}
+        for cat in active_categories:
+            lowered = cat.name.strip().lower()
+            active_category_counts[lowered] = active_category_counts.get(lowered, 0) + 1
+
+        category_lookup: dict[str, CategoryRead] = {
+            cat.name.strip().lower(): cat
+            for cat in active_categories
+            if active_category_counts.get(cat.name.strip().lower(), 0) == 1
+        }
+        for raw_name, category_id in category_mapping.items():
+            category = categories_by_id.get(category_id)
+            if category is not None and category.is_effectively_active:
+                category_lookup[raw_name.lower()] = category
+
+        return account_lookup, category_lookup, active_category_counts
+
+    def _load_existing_hashes(
+        self,
+        candidates: list[tuple[ImportRow, int, str]],
+    ) -> set[str]:
+        if not candidates:
+            return set()
+        account_ids = {account_id for _, account_id, _ in candidates}
+        dates = [row.parsed_date for row, _, _ in candidates if row.parsed_date is not None]
+        duplicated_keys = self.repo.get_operation_duplicate_keys(
+            account_ids, min(dates), max(dates)
+        )
+        return {
+            compute_duplicate_hash(
+                account_id=acc_id,
+                operation_type=OperationType(op_type),
+                amount=amount,
+                operation_date=op_date,
+            )
+            for acc_id, op_type, amount, op_date in duplicated_keys
+        }
+
+    def _get_mappable_batch(self, batch_id: int) -> ImportBatch:
+        batch = self._get_existing_batch(batch_id)
         if batch.import_status not in _MAPPABLE_BATCH_STATUSES:
             raise BusinessRuleError(
                 code="IMPORT_BATCH_ALREADY_PROCESSED",
@@ -321,6 +438,32 @@ class ImportService:
                 ),
             )
         return batch
+
+    def _get_batch_and_rows(self, batch_id: int) -> tuple[ImportBatch, list[ImportRow]]:
+        batch = self._get_mappable_batch(batch_id)
+        rows = self.repo.get_rows_by_batch(batch_id)
+        if not rows:
+            raise BusinessRuleError(
+                code="EMPTY_CSV_FILE",
+                message="Пакет импорта не содержит строк с данными.",
+            )
+
+        return batch, rows
+
+    def _check_candidates(self, candidates: list[tuple[ImportRow, int, str]]) -> None:
+        existing_hashes = self._load_existing_hashes(candidates)
+
+        seen_in_file: set[str] = set()
+        for row, _account_id, row_hash in candidates:
+            if row_hash in existing_hashes:
+                row.row_status = ImportRowStatus.DUPLICATE.value
+                row.error_message = "Похожая операция уже существует в журнале."
+            elif row_hash in seen_in_file:
+                row.row_status = ImportRowStatus.DUPLICATE.value
+                row.error_message = "Дубликат строки внутри CSV-файла."
+            else:
+                row.row_status = ImportRowStatus.VALID.value
+                seen_in_file.add(row_hash)
 
     @staticmethod
     def _validate_mapped_columns(
@@ -388,78 +531,16 @@ class ImportService:
             row.error_message = None
 
     def map_csv(self, batch_id: int, data: ImportMappingRequest) -> ImportMappingResponse:
-        batch = self._get_mappable_batch(batch_id)
-        rows = self.repo.get_rows_by_batch(batch_id)
-        if not rows:
-            raise BusinessRuleError(
-                code="EMPTY_CSV_FILE",
-                message="Пакет импорта не содержит строк с данными.",
-            )
+        batch, rows = self._get_batch_and_rows(batch_id)
 
         available_columns = {key for key in rows[0].raw_data if key != "_extra"}
         self._validate_mapped_columns(available_columns, data.column_mapping)
 
-        all_categories = self.category_service.list_categories(only_active=False)
-        categories_by_id = {cat.id: cat for cat in all_categories}
-        for category_id in data.category_mapping.values():
-            category = categories_by_id.get(category_id)
-            if category is None:
-                raise NotFoundError(
-                    code="CATEGORY_NOT_FOUND",
-                    message=f"Категория с идентификатором {category_id} не найдена.",
-                )
-            if not category.is_effectively_active:
-                raise BusinessRuleError(
-                    code="CATEGORY_INACTIVE",
-                    message=(
-                        f"Категория «{category.name}» "
-                        "(или её родительская категория) деактивирована."
-                    ),
-                )
-
-        all_accounts = self.account_service.list_accounts(is_archived=None)
-        accounts_by_id = {acc.id: acc for acc in all_accounts}
-        for account_id in data.account_mapping.values():
-            account = accounts_by_id.get(account_id)
-            if account is None:
-                raise NotFoundError(
-                    code="ACCOUNT_NOT_FOUND",
-                    message=f"Счёт с идентификатором {account_id} не найден.",
-                )
-            if account.is_archived:
-                raise BusinessRuleError(
-                    code="ACCOUNT_ARCHIVED",
-                    message=(
-                        f"Счёт «{account.name}» находится в архиве "
-                        "и недоступен для новых операций."
-                    ),
-                )
-
-        active_accounts = [acc for acc in all_accounts if not acc.is_archived]
-
-        account_lookup = {
-            acc.name.strip().lower(): acc
-            for acc in active_accounts
-        }
-
-        for raw_name, account_id in data.account_mapping.items():
-            account_lookup[raw_name.lower().strip()] = accounts_by_id[account_id]
-
-        active_categories = [cat for cat in all_categories if cat.is_effectively_active]
-
-        active_category_counts: dict[str, int] = {}
-        for cat in active_categories:
-            lowered = cat.name.lower().strip()
-            active_category_counts[lowered] = active_category_counts.get(lowered, 0) + 1
-
-        category_lookup: dict[str, CategoryRead] = {
-            cat.name.strip().lower(): cat
-            for cat in active_categories
-            if active_category_counts.get(cat.name.strip().lower(), 0) == 1
-        }
-
-        for raw_name, category_id in data.category_mapping.items():
-            category_lookup[raw_name.lower()] = categories_by_id[category_id]
+        account_lookup, category_lookup, active_category_counts = self._build_reference_lookups(
+            data.account_mapping,
+            data.category_mapping,
+            strict=True,
+        )
 
         unmatched_accounts = self._find_unmatched_values(
             rows, data.column_mapping.account, set(account_lookup)
@@ -572,35 +653,7 @@ class ImportService:
                 candidates.append((row, account.id, row_hash))
 
         if candidates:
-            account_ids = {account_id for _, account_id, _ in candidates}
-            dates = [row.parsed_date for row, _, _ in candidates if row.parsed_date is not None]
-            date_from = min(dates)
-            date_to = max(dates)
-
-            duplicated_keys = self.repo.get_operation_duplicate_keys(
-                account_ids, date_from, date_to
-            )
-            existing_hashes = {
-                compute_duplicate_hash(
-                    account_id=acc_id,
-                    operation_type=OperationType(op_type),
-                    amount=amount,
-                    operation_date=op_date,
-                )
-                for acc_id, op_type, amount, op_date in duplicated_keys
-            }
-
-            seen_in_file: set[str] = set()
-            for row, _account_id, row_hash in candidates:
-                if row_hash in existing_hashes:
-                    row.row_status = ImportRowStatus.DUPLICATE.value
-                    row.error_message = "Похожая операция уже существует в журнале."
-                elif row_hash in seen_in_file:
-                    row.row_status = ImportRowStatus.DUPLICATE.value
-                    row.error_message = "Дубликат строки внутри CSV-файла."
-                else:
-                    row.row_status = ImportRowStatus.VALID.value
-                    seen_in_file.add(row_hash)
+            self._check_candidates(candidates)
 
         batch.column_mapping = {
             "columns": data.column_mapping.model_dump(),
@@ -627,3 +680,177 @@ class ImportService:
             unmatched_accounts=unmatched_accounts,
             unmatched_categories=unmatched_categories,
         )
+
+    def preview_batch(self, batch_id: int, filters: ImportPreviewFilter) -> ImportPreviewResponse:
+        batch = self._get_existing_batch(batch_id)
+        summary, counts = self._build_summary(batch_id)
+        total = (
+            summary.total_rows
+            if filters.row_status is None
+            else counts.get(filters.row_status.value, 0)
+        )
+        rows = self.repo.list_rows(batch_id, filters)
+
+        return ImportPreviewResponse(
+            id=batch.id,
+            file_name=batch.file_name,
+            import_status=ImportBatchStatus(batch.import_status),
+            summary=summary,
+            total=total,
+            limit=filters.limit,
+            offset=filters.offset,
+            rows=[ImportRowRead.model_validate(row) for row in rows],
+        )
+
+    def get_batch(self, batch_id: int) -> ImportBatchRead:
+        batch = self._get_existing_batch(batch_id)
+        summary, _ = self._build_summary(batch_id)
+        return ImportBatchRead(
+            id=batch.id,
+            file_name=batch.file_name,
+            import_status=ImportBatchStatus(batch.import_status),
+            column_mapping=batch.column_mapping,
+            summary=summary,
+            created_at=batch.created_at,
+        )
+
+    def commit_batch(self, batch_id: int) -> ImportCommitResponse:
+        batch = self._get_existing_batch(batch_id)
+        if batch.import_status not in _MAPPABLE_BATCH_STATUSES:
+            raise BusinessRuleError(
+                code="IMPORT_BATCH_ALREADY_PROCESSED",
+                message="Этот пакет импорта уже был обработан.",
+            )
+        if batch.import_status != ImportBatchStatus.PREVIEWED.value or batch.column_mapping is None:
+            raise BusinessRuleError(
+                code="IMPORT_BATCH_NOT_PREVIEWED",
+                message="Сначала выполните сопоставление колонок и проверку строк.",
+            )
+
+        column_mapping = ImportColumnMapping.model_validate(batch.column_mapping["columns"])
+        account_mapping: dict[str, int] = batch.column_mapping.get("accounts", {})
+        category_mapping: dict[str, int] = batch.column_mapping.get("categories", {})
+
+        rows = self.repo.get_rows_by_batch(batch_id)
+        account_lookup, category_lookup, _ = self._build_reference_lookups(
+            account_mapping,
+            category_mapping,
+            strict=False,
+        )
+
+        valid_candidates: list[tuple[ImportRow, AccountRead, CategoryRead, str]] = []
+        for row in rows:
+            if row.row_status != ImportRowStatus.VALID.value:
+                continue
+
+            raw_account = str(row.raw_data.get(column_mapping.account, "")).strip().lower()
+            raw_category = str(row.raw_data.get(column_mapping.category, "")).strip().lower()
+            account = account_lookup.get(raw_account)
+            category = category_lookup.get(raw_category)
+
+            if (
+                account is None
+                or category is None
+                or row.parsed_type is None
+                or row.parsed_amount is None
+                or row.parsed_date is None
+                or category.category_type.value != row.parsed_type
+            ):
+                row.row_status = ImportRowStatus.ERROR.value
+                row.error_message = (
+                    "Справочники или данные строки устарели. Повторите сопоставление."
+                )
+                continue
+
+            row_hash = compute_duplicate_hash(
+                account.id,
+                OperationType(row.parsed_type),
+                row.parsed_amount,
+                row.parsed_date,
+            )
+            row.duplicate_hash = row_hash
+            valid_candidates.append((row, account, category, row_hash))
+
+        existing_hashes = self._load_existing_hashes(
+            [(row, account.id, row_hash) for row, account, _cat, row_hash in valid_candidates]
+        )
+
+        seen_in_commit: set[str] = set()
+        affected_budget_pairs: set[tuple[int, date]] = set()
+
+        for row, account, category, row_hash in valid_candidates:
+            if row_hash in existing_hashes:
+                row.row_status = ImportRowStatus.DUPLICATE.value
+                row.error_message = "Похожая операция уже существует в журнале."
+                continue
+            if row_hash in seen_in_commit:
+                row.row_status = ImportRowStatus.DUPLICATE.value
+                row.error_message = "Дубликат строки внутри CSV-файла."
+                continue
+
+            comment: str | None = None
+            if column_mapping.comment is not None:
+                raw_comment = row.raw_data.get(column_mapping.comment)
+                comment = normalize_comment(str(raw_comment)) if raw_comment is not None else None
+
+            assert row.parsed_type is not None
+            assert row.parsed_amount is not None
+            assert row.parsed_date is not None
+
+            try:
+                with self.db.begin_nested():
+                    operation = FinancialOperation(
+                        account_id=account.id,
+                        category_id=category.id,
+                        operation_type=row.parsed_type,
+                        amount=row.parsed_amount,
+                        operation_date=row.parsed_date,
+                        comment=comment,
+                    )
+                    self.db.add(operation)
+                    self.db.flush()
+                    row.financial_operation_id = operation.id
+                    row.row_status = ImportRowStatus.IMPORTED.value
+                    row.error_message = None
+            except Exception as exc:
+                logger.warning(
+                    "Failed to import batch=%s row=%s: %s",
+                    batch_id,
+                    row.row_number,
+                    exc,
+                )
+                row.financial_operation_id = None
+                row.row_status = ImportRowStatus.ERROR.value
+                row.error_message = "Не удалось сохранить операцию в журнал."
+                continue
+
+            seen_in_commit.add(row_hash)
+            if row.parsed_type == OperationType.EXPENSE.value:
+                affected_budget_pairs.add((category.id, row.parsed_date))
+
+        try:
+            for category_id, op_date in affected_budget_pairs:
+                self.budget_service.recalculate_for_operation(category_id, op_date)
+
+            self.db.flush()
+            summary, _ = self._build_summary(batch_id)
+            if summary.total_rows > 0 and summary.imported == summary.total_rows:
+                batch.import_status = ImportBatchStatus.COMPLETED.value
+            elif summary.imported > 0:
+                batch.import_status = ImportBatchStatus.PARTIAL.value
+            else:
+                batch.import_status = ImportBatchStatus.FAILED.value
+
+            self.db.commit()
+            self.db.refresh(batch)
+        except Exception:
+            self.db.rollback()
+            raise
+
+        return ImportCommitResponse(
+            id=batch.id,
+            file_name=batch.file_name,
+            import_status=ImportBatchStatus(batch.import_status),
+            summary=summary,
+        )
+

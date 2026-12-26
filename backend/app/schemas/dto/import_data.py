@@ -1,8 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.core.enums import ImportBatchStatus
+from app.core.enums import ImportBatchStatus, ImportRowStatus
 from app.core.utils import clean_name, normalize_comment
 
 
@@ -107,3 +109,62 @@ class ImportMappingResponse(BaseModel):
     unmatched_accounts: list[str] = Field(default_factory=list)
     unmatched_categories: list[str] = Field(default_factory=list)
 
+class ImportPreviewFilter(BaseModel):
+    row_status: ImportRowStatus | None = None
+    limit: int = Field(default=50, ge=1, le=200)
+    offset: int = Field(default=0, ge=0)
+
+class ImportRowRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    row_number: int
+    raw_data: dict[str, Any]
+    parsed_amount: Decimal | None = None
+    parsed_date: date | None = None
+    parsed_type: str | None = None
+    parsed_account_name: str | None = None
+    parsed_category_name: str | None = None
+    duplicate_hash: str | None = None
+    row_status: ImportRowStatus
+    error_message: str | None = None
+    financial_operation_id: int | None = None
+
+class ImportStatusSummary(BaseModel):
+    total_rows: int = 0
+    pending: int = 0
+    valid: int = 0
+    error: int = 0
+    duplicate: int = 0
+    imported: int = 0
+    skipped: int = 0
+
+class ImportPreviewResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    file_name: str
+    import_status: ImportBatchStatus
+    summary: ImportStatusSummary
+    total: int
+    offset: int
+    limit: int
+    rows: list[ImportRowRead]
+
+
+class ImportCommitResponse(BaseModel):
+    id: int
+    file_name: str
+    import_status: ImportBatchStatus
+    summary: ImportStatusSummary
+
+
+class ImportBatchRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    file_name: str
+    import_status: ImportBatchStatus
+    column_mapping: dict[str, Any] | None = None
+    summary: ImportStatusSummary
+    created_at: datetime

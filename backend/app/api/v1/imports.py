@@ -1,13 +1,18 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Path, UploadFile, status
+from fastapi import APIRouter, Depends, File, Path, Query, UploadFile, status
 
 from app.api.dependencies import get_import_service
 from app.api.responses import build_error_responses
+from app.core.enums import ImportRowStatus
 from app.schemas.dto.import_data import (
+    ImportBatchRead,
     ImportBatchUploadResponse,
+    ImportCommitResponse,
     ImportMappingRequest,
     ImportMappingResponse,
+    ImportPreviewFilter,
+    ImportPreviewResponse,
 )
 from app.services.import_service import MAX_CSV_FILE_SIZE_BYTES, ImportService
 
@@ -48,3 +53,55 @@ def map_csv(
     service: ImportServiceDep,
 ) -> ImportMappingResponse:
     return service.map_csv(batch_id, payload)
+
+
+@router.get(
+    "/{batch_id}/preview",
+    response_model=ImportPreviewResponse,
+    responses=build_error_responses(404),
+    summary="Предпросмотр строк импорта с фильтрацией и пагинацией",
+)
+def preview_batch(
+    batch_id: BatchIdPath,
+    service: ImportServiceDep,
+    row_status: Annotated[
+        ImportRowStatus | None,
+        Query(description="Фильтр по статусу строки"),
+    ] = None,
+    limit: Annotated[
+        int,
+        Query(ge=1, le=200, description="Количество записей на странице"),
+    ] = 50,
+    offset: Annotated[
+        int,
+        Query(ge=0, description="Смещение для пагинации"),
+    ] = 0,
+) -> ImportPreviewResponse:
+    filters = ImportPreviewFilter(row_status=row_status, limit=limit, offset=offset)
+    return service.preview_batch(batch_id, filters)
+
+
+@router.post(
+    "/{batch_id}/commit",
+    response_model=ImportCommitResponse,
+    responses=build_error_responses(404),
+    summary="Выполнить частичный импорт валидных строк в журнал операций",
+)
+def commit_batch(
+    batch_id: BatchIdPath,
+    service: ImportServiceDep,
+) -> ImportCommitResponse:
+    return service.commit_batch(batch_id)
+
+
+@router.get(
+    "/{batch_id}",
+    response_model=ImportBatchRead,
+    responses=build_error_responses(404),
+    summary="Получить сведения и сводку по пакету импорта",
+)
+def get_batch(
+    batch_id: BatchIdPath,
+    service: ImportServiceDep,
+) -> ImportBatchRead:
+    return service.get_batch(batch_id)
