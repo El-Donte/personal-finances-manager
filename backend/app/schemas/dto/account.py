@@ -1,17 +1,21 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.decimal_utils import quantize_money
 from app.core.enums import AccountType
-from app.core.utils import clean_name
+from app.core.utils import clean_name, normalize_amount_input
 
 
 class AccountCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100, description="Название счёта")
     account_type: AccountType = Field(..., description="Тип счёта")
+    currency: Literal["RUB"] = Field(
+        default="RUB",
+        description="Валюта счёта (поддерживается только RUB)",
+    )
     opening_balance: Decimal | None = Field(
         default=None,
         ge=Decimal("0.00"),
@@ -28,6 +32,13 @@ class AccountCreate(BaseModel):
     @classmethod
     def validate_name(cls, v: str) -> str:
         return clean_name(v)
+
+    @field_validator("opening_balance", mode="before")
+    @classmethod
+    def validate_opening_balance_type(cls, v: object) -> object:
+        if v is None:
+            return None
+        return normalize_amount_input(v, allow_expression=False)
 
     @field_validator("opening_balance")
     @classmethod
