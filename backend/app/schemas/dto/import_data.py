@@ -10,14 +10,17 @@ from app.core.utils import clean_name, normalize_comment
 
 def _normalize_reference_mapping(value: dict[str, int]) -> dict[str, int]:
     normalized: dict[str, int] = {}
+    seen_lower: set[str] = set()
     for raw_key, entity_id in value.items():
         key = raw_key.strip()
         if not key:
             raise ValueError("Название в сопоставлении не может быть пустым.")
-        if key in normalized:
+        lowered = key.lower()
+        if lowered in seen_lower:
             raise ValueError(f"Повторяющееся название в сопоставлении: {key}.")
         if entity_id <= 0:
             raise ValueError(f"ID для '{key}' должен быть положительным числом.")
+        seen_lower.add(lowered)
         normalized[key] = entity_id
     return normalized
 
@@ -27,6 +30,7 @@ class ImportBatchUploadResponse(BaseModel):
 
     id: int
     file_name: str
+    file_format: str
     import_status: ImportBatchStatus
     encoding: str
     delimiter: str
@@ -164,6 +168,9 @@ class ImportBatchRead(BaseModel):
 
     id: int
     file_name: str
+    file_format: str
+    encoding: str | None = None
+    delimiter: str | None = None
     import_status: ImportBatchStatus
     column_mapping: dict[str, Any] | None = None
     summary: ImportStatusSummary

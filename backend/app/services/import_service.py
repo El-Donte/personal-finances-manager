@@ -3,6 +3,7 @@ import csv
 import hashlib
 import io
 import logging
+import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
@@ -59,6 +60,15 @@ _MAPPABLE_BATCH_STATUSES = frozenset(
     }
 )
 _SUPPORTED_DATE_FORMATS = ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y")
+_OPERATION_TYPE_ALIASES: dict[str, OperationType] = {
+    OperationType.INCOME.value: OperationType.INCOME,
+    OperationType.EXPENSE.value: OperationType.EXPENSE,
+    "доход": OperationType.INCOME,
+    "расход": OperationType.EXPENSE,
+}
+_EN_THOUSANDS_DECIMAL_RE = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")
+_RU_DOT_THOUSANDS_DECIMAL_RE = re.compile(r"^[+-]?\d{1,3}(\.\d{3})+(,\d+)?$")
+_EN_THOUSANDS_INT_RE = re.compile(r"^[+-]?\d{1,3}(,\d{3})+$")
 
 
 def _file_error(code: str, message: str) -> BusinessRuleError:
@@ -256,6 +266,47 @@ def parse_csv_date(raw_date: str) -> date:
         "Ожидается формат ГГГГ-ММ-ДД, ДД.ММ.ГГГГ или ДД/ММ/ГГГГ."
     )
 
+
+def parse_csv_operation_type(raw_type: str) -> OperationType:
+    cleaned = raw_type.strip().lower()
+    op_type = _OPERATION_TYPE_ALIASES.get(cleaned)
+    if op_type is None:
+        raise ValueError(
+            f"Некорректный тип операции «{cleaned}». "
+            "Ожидается income/expense или доход/расход."
+        )
+    return op_type
+
+
+def parse_csv_amount(raw_amount: str) -> Decimal:
+    cleaned = raw_amount.replace(" ", "").replace("\xa0", "").strip()
+    if not cleaned:
+        raise ValueError("Сумма не указана.")
+
+    has_comma = "," in cleaned
+    has_dot = "." in cleaned
+
+    if has_comma and has_dot:
+        if cleaned.rfind(",") < cleaned.rfind("."):
+            if not _EN_THOUSANDS_DECIMAL_RE.match(cleaned):
+                raise InvalidOperation(f"Invalid amount grouping: {cleaned}")
+            normalized = cleaned.replace(",", "")
+        else:
+            if not _RU_DOT_THOUSANDS_DECIMAL_RE.match(cleaned):
+                raise InvalidOperation(f"Invalid amount grouping: {cleaned}")
+            normalized = cleaned.replace(".", "").replace(",", ".")
+    elif has_comma:
+        if cleaned.count(",") > 1:
+            if not _EN_THOUSANDS_INT_RE.match(cleaned):
+                raise InvalidOperation(f"Invalid amount grouping: {cleaned}")
+            normalized = cleaned.replace(",", "")
+        else:
+            normalized = cleaned.replace(",", ".")
+    else:
+        normalized = cleaned
+
+    return Decimal(normalized)
+
 class ImportService:
     def __init__(
         self,
@@ -285,6 +336,9 @@ class ImportService:
 
         batch = ImportBatch(
             file_name=sanitized_name,
+            file_format="csv",
+            encoding=encoding,
+            delimiter=delimiter,
             column_mapping=None,
             import_status=ImportBatchStatus.UPLOADED.value,
         )
@@ -312,6 +366,7 @@ class ImportService:
         return ImportBatchUploadResponse(
             id=batch.id,
             file_name=batch.file_name,
+            file_format=batch.file_format,
             import_status=ImportBatchStatus(batch.import_status),
             encoding=encoding,
             delimiter=delimiter,
@@ -563,41 +618,31 @@ class ImportService:
                 row.parsed_date = None
                 errors.append(str(exc))
 
-            raw_type_str = (
-                str(row.raw_data.get(data.column_mapping.operation_type, ""))
-                .strip()
-                .lower()
-            )
-            if raw_type_str not in (OperationType.INCOME.value, OperationType.EXPENSE.value):
-                row.parsed_type = None
-                errors.append(
-                    f"Некорректный тип операции «{raw_type_str}». Ожидается income или expense."
+            try:
+                parsed_op_type = parse_csv_operation_type(
+                    str(row.raw_data.get(data.column_mapping.operation_type, ""))
                 )
-            else:
-                row.parsed_type = raw_type_str
+                row.parsed_type = parsed_op_type.value
+            except ValueError as exc:
+                row.parsed_type = None
+                errors.append(str(exc))
 
-            raw_amount = (
-                str(row.raw_data.get(data.column_mapping.amount, ""))
-                .replace(" ", "")
-                .replace("\xa0", "")
-                .replace(",", ".")
-                .strip()
-            )
-            if not raw_amount:
+            raw_amount = str(row.raw_data.get(data.column_mapping.amount, ""))
+            if not raw_amount.replace(" ", "").replace("\xa0", "").strip():
                 row.parsed_amount = None
                 errors.append("Сумма не указана.")
             else:
                 try:
                     row.parsed_amount = resolve_amount(
-                        Decimal(raw_amount),
+                        parse_csv_amount(raw_amount),
                         allow_expression=False,
                     )
-                except (InvalidOperation, BusinessRuleError) as exc:
+                except (InvalidOperation, ValueError, BusinessRuleError) as exc:
                     row.parsed_amount = None
                     errors.append(
                         exc.message
                         if isinstance(exc, BusinessRuleError)
-                        else f"Некорректная сумма «{raw_amount}»."
+                        else f"Некорректная сумма «{raw_amount.strip()}»."
                     )
 
             if "_extra" in row.raw_data:
@@ -708,6 +753,9 @@ class ImportService:
         return ImportBatchRead(
             id=batch.id,
             file_name=batch.file_name,
+            file_format=batch.file_format,
+            encoding=batch.encoding,
+            delimiter=batch.delimiter,
             import_status=ImportBatchStatus(batch.import_status),
             column_mapping=batch.column_mapping,
             summary=summary,

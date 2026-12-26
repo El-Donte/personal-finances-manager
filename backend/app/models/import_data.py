@@ -17,6 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -35,10 +36,16 @@ class ImportBatch(Base):
             f"import_status IN ({', '.join(repr(s.value) for s in ImportBatchStatus)})",
             name="valid_import_batch_status",
         ),
+        CheckConstraint("file_format = 'csv'", name="valid_file_format"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_format: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="csv", server_default=text("'csv'")
+    )
+    encoding: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    delimiter: Mapped[str | None] = mapped_column(String(5), nullable=True)
     column_mapping: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     import_status: Mapped[str] = mapped_column(
         String(20), nullable=False, default=ImportBatchStatus.UPLOADED.value
