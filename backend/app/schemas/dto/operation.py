@@ -76,8 +76,14 @@ class OperationFilter(BaseModel):
     category_id: int | None = Field(default=None, gt=0)
     account_id: int | None = Field(default=None, gt=0)
     operation_type: OperationType | None = None
+    search: str | None = Field(default=None, max_length=200)
     limit: int = Field(default=50, ge=1, le=200)
     offset: int = Field(default=0, ge=0)
+
+    @field_validator("search")
+    @classmethod
+    def validate_search(cls, v: str | None) -> str | None:
+        return normalize_comment(v)
 
 
 class OperationRead(BaseModel):

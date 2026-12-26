@@ -52,6 +52,13 @@ def list_operations(
         OperationType | None,
         Query(description="Фильтр по типу операции"),
     ] = None,
+    search: Annotated[
+        str | None,
+        Query(
+            max_length=200,
+            description="Поиск по комментарию, названию счёта или категории",
+        ),
+    ] = None,
     limit: Annotated[
         int,
         Query(ge=1, le=200, description="Количество записей на странице"),
@@ -67,6 +74,7 @@ def list_operations(
         category_id=category_id,
         account_id=account_id,
         operation_type=operation_type,
+        search=search,
         limit=limit,
         offset=offset,
     )

@@ -1,11 +1,15 @@
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import FinancialOperation
+from app.models import Account, Category, FinancialOperation
 from app.schemas.dto.operation import OperationFilter
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class OperationRepository:
@@ -46,6 +50,15 @@ class OperationRepository:
             conditions.append(FinancialOperation.operation_date <= filters.date_to)
         if filters.operation_type is not None:
             conditions.append(FinancialOperation.operation_type == filters.operation_type.value)
+        if filters.search is not None:
+            pattern = f"%{_escape_like(filters.search)}%"
+            conditions.append(
+                or_(
+                    FinancialOperation.comment.ilike(pattern, escape="\\"),
+                    FinancialOperation.account.has(Account.name.ilike(pattern, escape="\\")),
+                    FinancialOperation.category.has(Category.name.ilike(pattern, escape="\\")),
+                )
+            )
 
         total = self.db.scalar(select(func.count(FinancialOperation.id)).where(*conditions)) or 0
 
