@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from app.core.decimal_utils import ZERO_MONEY, quantize_money
-from app.core.enums import DynamicsGranularity, OperationType
+from app.core.enums import DynamicsGranularity, OperationType, PeriodType
 from app.core.exceptions import BusinessRuleError, ErrorDetailItem
 from app.core.utils import validate_date_range
 from app.repositories.analytics_repo import AnalyticsRepository, CategoryTotalRow
@@ -13,14 +13,35 @@ from app.schemas.dto.analytics import (
     AnalyticsFilter,
     AnalyticsSummaryResponse,
     CategoryShareItem,
+    DashboardFilter,
+    DashboardResponse,
     DynamicsFilter,
     DynamicsPoint,
 )
+from app.schemas.dto.operation import OperationFilter
+from app.services.account_service import AccountService
+from app.services.budget_service import BudgetService
+from app.services.operation_service import OperationService
+
+_BUDGET_PERIOD_PRIORITY = {
+    PeriodType.MONTH.value: 0,
+    PeriodType.WEEK.value: 1,
+    PeriodType.YEAR.value: 2,
+}
 
 
 class AnalyticsService:
-    def __init__(self, repo: AnalyticsRepository) -> None:
+    def __init__(
+        self,
+        repo: AnalyticsRepository,
+        account_service: AccountService,
+        budget_service: BudgetService,
+        operation_service: OperationService,
+    ) -> None:
         self.repo = repo
+        self.account_service = account_service
+        self.budget_service = budget_service
+        self.operation_service = operation_service
 
     @staticmethod
     def _validate_account_ids(account_ids: list[int] | None) -> list[int] | None:
@@ -184,4 +205,50 @@ class AnalyticsService:
             total_expense=total_expense,
             net_amount=quantize_money(total_income - total_expense),
             points=points,
+        )
+
+    def get_dashboard(self, filters: DashboardFilter) -> DashboardResponse:
+        validate_date_range(filters.date_from, filters.date_to)
+        normalized = filters.model_copy(
+            update={"account_ids": self._validate_account_ids(filters.account_ids)}
+        )
+
+        today = date.today()
+
+        if filters.date_to is None and filters.date_from is None:
+            date_from, date_to = self._get_date_bounds(today, DynamicsGranularity.MONTH)
+            normalized.date_from = date_from
+            normalized.date_to = date_to
+
+        target_date = filters.as_of_date or today
+
+        summary = self.get_summary(normalized)
+        accounts = self.account_service.list_accounts(is_archived=False, as_of_date=target_date)
+
+        total_balance = quantize_money(sum((acc.balance for acc in accounts), ZERO_MONEY))
+
+        periods = self.budget_service.repo.find_periods_covering_date(target_date)
+        if periods:
+            best_period = min(
+                periods,
+                key=lambda p: (
+                    _BUDGET_PERIOD_PRIORITY.get(p.period_type, 99),
+                    -p.date_from.toordinal(),
+                    -p.id
+                )
+            )
+            current_budget = self.budget_service.get_plan_fact(best_period.id)
+        else:
+            current_budget = None
+
+        recent_operations = self.operation_service.list_operations(
+            OperationFilter(limit=filters.recent_limit, offset=0)
+        ).operations
+
+        return DashboardResponse(
+            summary=summary,
+            total_balance=total_balance,
+            accounts=accounts,
+            current_budget=current_budget,
+            recent_operations=recent_operations,
         )
