@@ -47,3 +47,9 @@ class ImportRowStatus(StrEnum):
     DUPLICATE = "duplicate"
     IMPORTED = "imported"
     SKIPPED = "skipped"
+
+
+class DynamicsGranularity(StrEnum):
+    DAY = "day"
+    WEEK = "week"
+    MONTH = "month"
