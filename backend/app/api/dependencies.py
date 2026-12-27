@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.repositories.account_repo import AccountRepository
+from app.repositories.analytics_repo import AnalyticsRepository
 from app.repositories.budget_repo import BudgetRepository
 from app.repositories.category_repo import CategoryRepository
 from app.repositories.import_repo import ImportRepository
@@ -12,6 +13,7 @@ from app.repositories.operation_repo import OperationRepository
 from app.repositories.reconciliation_repo import ReconciliationRepository
 from app.repositories.transfer_repo import TransferRepository
 from app.services.account_service import AccountService
+from app.services.analytics_service import AnalyticsService
 from app.services.budget_service import BudgetService
 from app.services.category_service import CategoryService
 from app.services.import_service import ImportService
@@ -48,6 +50,10 @@ def get_budget_repository(db: DbSession) -> BudgetRepository:
 
 def get_import_repository(db: DbSession) -> ImportRepository:
     return ImportRepository(db)
+
+
+def get_analytics_repository(db: DbSession) -> AnalyticsRepository:
+    return AnalyticsRepository(db)
 
 
 def get_account_service(
@@ -134,4 +140,18 @@ def get_import_service(
         account_service=account_service,
         category_service=category_service,
         budget_service=budget_service,
+    )
+
+
+def get_analytics_service(
+    analytics_repo: Annotated[AnalyticsRepository, Depends(get_analytics_repository)],
+    account_service: Annotated[AccountService, Depends(get_account_service)],
+    budget_service: Annotated[BudgetService, Depends(get_budget_service)],
+    operation_service: Annotated[OperationService, Depends(get_operation_service)],
+) -> AnalyticsService:
+    return AnalyticsService(
+        repo=analytics_repo,
+        account_service=account_service,
+        budget_service=budget_service,
+        operation_service=operation_service,
     )
