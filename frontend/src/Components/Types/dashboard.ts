@@ -6,6 +6,7 @@ export interface IncomeExpensePoint {
 
 export interface ExpenseCategory {
   category: string;
+  value: bigint;
   amount: number;
 }
 export type Metric = 'income' | 'expense' | 'balance';
@@ -16,7 +17,7 @@ export interface MonthlyPoint extends IncomeExpensePoint {
 export interface Operation {
   id: number;
   name: string;
-  amount: number;
+  amount: bigint;
 }
 export interface Notification {
   id: number;
@@ -25,18 +26,8 @@ export interface Notification {
   description: string;
 }
 export interface FinancialSummary {
-  balance: number;
-  income: number;
-  expense: number;
-}
-export interface DashboardData {
-  summary: FinancialSummary;
-  incomeExpense: IncomeExpensePoint[];
-  expenseStructure: ExpenseCategory[];
-  operations: Operation[];
-  notifications: Notification[];
-}
-export interface AnalyticsData {
-  monthly: MonthlyPoint[];
-  expenseStructure: ExpenseCategory[];
+  balance: bigint;
+  income: bigint;
+  expense: bigint;
+  net: bigint;
 }

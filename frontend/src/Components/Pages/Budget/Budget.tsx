@@ -1,174 +1,102 @@
-import { useState, useEffect } from 'react';
-import { useLedger } from '../../Hooks/useFinance';
-import { api, message, today } from '../../Services/api';
-type Period = {
-  id: number;
-  date_from: string;
-  date_to: string;
-  period_type: string;
-};
-type Fact = {
-  total_actual: string;
-  total_planned: string;
-  items: {
-    category_id: number;
-    category_name: string;
-    planned_amount: string | null;
-    actual_amount: string;
-    is_exceeded: boolean;
-  }[];
-};
-const base = 'budgets/periods';
+import { useState } from 'react';
+import { useAction, useLedger, useRead } from '../../Hooks/useFinance';
+import * as service from '../../Services/budgets';
+import { amount, dateLabel, rub } from '../../Services/values';
+import { pathLabel } from '../../Services/categories';
+import { Status } from '../../UI/Status';
+import type { PeriodType } from '../../Types/api';
+
+const names = { week: 'Неделя', month: 'Месяц', year: 'Год' };
 export function BudgetPage() {
-  const { ledger } = useLedger();
-  const [list, assign] = useState<Period[]>([]);
+  const { day } = useLedger();
+  const [type, change] = useState<PeriodType>('month');
   const [id, pick] = useState(0);
-  const [fact, display] = useState<Fact>();
-  const [error, fail] = useState('');
-  const [busy, set] = useState(false);
-  const [version, bump] = useState(0);
-  useEffect(() => {
-    let active = true;
-    api<Period[]>(base)
-      .then(async (rows) => {
-        if (!active) return;
-        assign(rows);
-        const key = id || rows[0]?.id;
-        if (key) {
-          const data = await api<Fact>(base + '/' + key + '/plan-fact');
-          if (active) display(data);
-        }
-      })
-      .catch((e) => {
-        if (active) fail(message(e));
+  const list = useRead('periods', service.periods);
+  const action = useAction();
+  const { from, to } = service.bounds(type, day);
+  const key = id || list.data?.[0]?.id;
+  return <section className="stack">
+    <h2>Периоды бюджета</h2>
+    <form className="sheet controls" onSubmit={e => {
+      e.preventDefault();
+      const fields = new FormData(e.currentTarget);
+      void action.run(async () => {
+        const date_from = String(fields.get('from')), date_to = String(fields.get('to'));
+        const body = { period_type: type, date_from, date_to };
+        service.validatePeriod(body, list.data ?? []);
+        const row = await service.createPeriod(body);
+        pick(row.id);
+        list.retry();
       });
-    return () => {
-      active = false;
-    };
-  }, [id, version]);
-  const key = id || list[0]?.id;
-  async function save(values: object, create = false) {
-    set(true);
-    fail('');
-    try {
-      if (create) {
-        const period = await api<Period>(base, 'POST', values);
-        pick(period.id);
-        display(undefined);
-      } else await api(base + '/' + key + '/plans', 'PUT', values);
-      bump((n) => n + 1);
-    } catch (e) {
-      fail(message(e));
-    } finally {
-      set(false);
-    }
-  }
-  return (
-    <section className="actions">
-      <h2>Периоды бюджета</h2>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save(Object.fromEntries(new FormData(e.currentTarget)), true);
-        }}
-      >
-        <label>
-          Период
-          <select name="period_type" defaultValue="month">
-            <option value="week">Неделя</option>
-            <option value="month">Месяц</option>
-            <option value="year">Год</option>
-          </select>
-        </label>
-        <label>
-          Начало
-          <input
-            name="date_from"
-            type="date"
-            required
-            defaultValue={today().slice(0, 8) + '01'}
-          />
-        </label>
-        <label>
-          Конец
-          <input
-            name="date_to"
-            type="date"
-            required
-            defaultValue={today(
-              new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0),
-            )}
-          />
-        </label>
-        <button disabled={busy}>Создать период</button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      {key && (
-        <>
-          <label>
-            Выбранный период
-            <select
-              value={key}
-              onChange={(e) => {
-                display(undefined);
-                pick(Number(e.target.value));
-                fail('');
-              }}
-            >
-              {list.map((p) => (
-                <option value={p.id} key={p.id}>
-                  {p.date_from} — {p.date_to} (№{p.id})
-                </option>
-              ))}
-            </select>
-          </label>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save(Object.fromEntries(new FormData(e.currentTarget)));
-            }}
-          >
-            <label>
-              Расходы
-              <select name="category_id" required>
-                <option value="">Выберите категорию</option>
-                {ledger?.categories
-                  .filter((c) => c.category_type === 'expense')
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label>
-              Лимит, ₽
-              <input
-                type="number"
-                name="planned_amount"
-                min=".01"
-                step=".01"
-                required
-              />
-            </label>
-            <button disabled={busy}>Сохранить лимит</button>
-          </form>
-          {fact && (
-            <div>
-              <h3>
-                План {fact.total_planned} ₽ · Факт {fact.total_actual} ₽
-              </h3>
-              {fact.items.map((i) => (
-                <p key={i.category_id}>
-                  {i.category_name} · {i.actual_amount} ₽ /{' '}
-                  {i.planned_amount ?? 'без лимита'}{' '}
-                  {i.is_exceeded ? ' · Превышение' : ''}
-                </p>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-    </section>
-  );
+    }}>
+      <label>Период<select value={type} onChange={e => change(e.target.value as PeriodType)}>
+        {Object.entries(names).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+      </select></label>
+      <label>С<input key={type + day} type="date" name="from" defaultValue={from} required /></label>
+      <label>По<input key={type + day} type="date" name="to" defaultValue={to} required /></label>
+      <button disabled={action.busy || !list.data}>Создать период</button>
+      {action.error && <p role="alert">{action.error}</p>}
+    </form>
+    <Status read={list} label="Периоды" />
+    {list.data?.length === 0 && 'Создайте первый бюджет'}
+    {key && list.data && <>
+      <div className="controls"><label>Выбранный бюджет<select value={key} onChange={e => pick(Number(e.target.value))}>
+        {list.data.map(p => <option key={p.id} value={p.id}>{names[p.period_type]} · {dateLabel(p.date_from)} — {dateLabel(p.date_to)}</option>)}
+      </select></label></div>
+      <Limits key={key} id={key} />
+    </>}
+  </section>;
+}
+function Limits({ id }: { id: number; }) {
+  const { cats } = useLedger();
+  const plans = useRead(String(id), s => service.plans(id, s));
+  const report = useRead(String(id), s => service.fact(id, s));
+  const action = useAction();
+  const fact = report.data;
+  const [chosen, select] = useState('');
+  const existing = plans.data?.find(p => p.category_id === Number(chosen));
+  function refresh() { plans.retry(); report.retry(); }
+  return <>
+    <Status read={cats} label="Категории" />
+    <Status read={plans} label="Лимиты" />
+    {cats.data && !cats.data.some(c => c.category_type === 'expense' && c.is_effectively_active) &&
+      <p>Для нового лимита создайте расходную категорию в разделе «Операции».</p>}
+    <form className="controls sheet" onSubmit={e => {
+      e.preventDefault();
+      const raw = String(new FormData(e.currentTarget).get('limit'));
+      void action.run(async () => {
+        await service.savePlan(id, { category_id: Number(chosen), planned_amount: amount(raw) });
+        refresh();
+      });
+    }}>
+      <label>Расходы<select required value={chosen} onChange={e => select(e.target.value)}>
+        <option value="">Выберите категорию</option>
+        {cats.data?.filter(c => c.is_effectively_active && c.category_type === 'expense').map(c =>
+          <option value={c.id} key={c.id}>{pathLabel(c, cats.data!)}</option>)}
+      </select></label>
+      <label>Лимит, ₽<input key={chosen + existing?.planned_amount} name="limit" inputMode="decimal" defaultValue={existing?.planned_amount} required /></label>
+      <button disabled={action.busy || !plans.data || !cats.data}>Сохранить лимит</button>
+      {action.error && <p role="alert">{action.error}</p>}
+    </form>
+    {plans.data?.map(p => <div key={p.id} className="controls">
+      {p.category_name} · {rub(p.planned_amount)}
+      <button disabled={action.busy} onClick={() => void action.run(async () => {
+        if (!confirm('Удалить лимит «' + p.category_name + '»?')) return;
+        await service.deletePlan(id, p.category_id);
+        refresh();
+      })}>Удалить лимит</button>
+    </div>)}
+    <Status read={report} label="План и факт" />
+    {fact && <section className="sheet">
+      <h3>План {rub(fact.total_planned)} · Факт {rub(fact.total_actual)}</h3>
+      {!fact.items.length && 'Нет расходов и лимитов'}
+      {fact.items.map(i => <div className="row" key={i.category_id}>
+        <strong>{i.category_name}</strong>
+        {i.planned_amount === null ? 'Без лимита' : 'Лимит ' + rub(i.planned_amount)}
+        <span>Факт {rub(i.actual_amount)}</span>
+        {i.planned_amount !== null && <span>Остаток {rub(service.remaining(i.planned_amount, i.actual_amount))}</span>}
+        {i.is_exceeded && <b className="excess">Превышение {rub(i.exceeded_amount)}</b>}
+      </div>)}
+    </section>}
+  </>;
 }

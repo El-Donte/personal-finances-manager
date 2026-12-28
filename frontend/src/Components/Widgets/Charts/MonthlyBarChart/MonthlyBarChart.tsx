@@ -11,7 +11,7 @@ const options: ChartOptions<'bar'> = {
     tooltip: {
       callbacks: {
         label: (c) =>
-          `${c.dataset.label}: ${Number(c.raw).toLocaleString('ru-RU')} ₽`,
+          `${c.dataset.label}: ${Number(c.raw).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`,
       },
     },
   },
@@ -19,7 +19,7 @@ const options: ChartOptions<'bar'> = {
     x: { grid: { display: false }, ticks: { color: '#374151' } },
     y: {
       beginAtZero: true,
-      suggestedMax: 200000,
+
       grid: { color: 'rgba(0,0,0,0.08)' },
       ticks: {
         callback: (v) => (Number(v) === 0 ? '0' : `${Number(v) / 1000} тыс.`),

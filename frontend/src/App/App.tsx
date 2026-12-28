@@ -43,7 +43,8 @@ function AppComponent() {
           <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/budget" element={<BudgetPage />} />
           <Route path="/import" element={<ImportPage />} />
-          <Route path="/analitics" element={<AnaliticsPage />} />
+          <Route path="/analytics" element={<AnaliticsPage />} />
+          <Route path="/analitics" element={<Navigate to="/analytics" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

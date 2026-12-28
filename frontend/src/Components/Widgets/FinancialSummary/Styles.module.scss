@@ -41,3 +41,5 @@
   margin: 0;
   align-self: start;
 }
+.card { grid-template-columns: min-content minmax(0,1fr); padding-block: 12px; }
+.cardBalance { font-size: clamp(16px,1.35vw,20px); }

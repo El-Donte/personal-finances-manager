@@ -185,3 +185,12 @@
     font-size: 14px;
   }
 }
+.page {
+  padding: 12px var(--gap) 48px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 18px;
+  h2 { margin: 10px 0 0; }
+  .filters, .panel { margin: 0; }
+  .panel { min-height: auto; }
+}

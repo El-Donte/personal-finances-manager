@@ -1,5 +1,6 @@
 import { useDashboard } from '../../Hooks/useFinance';
-import { Notifications } from '../../Widgets/Notifications/Notifications';
+import { Feed } from '../../Widgets/Notifications/Feed';
+
 import { Suspense } from 'react';
 import type { JSX } from 'react';
 import styles from './Styles.module.scss';
@@ -21,7 +22,7 @@ const links = [
   { name: 'Операции', link: '/operations', logo: OperationsIcon },
   { name: 'Мои счета', link: '/accounts', logo: AccountsIcon },
   { name: 'Бюджет', link: '/budget', logo: BudgetIcon },
-  { name: 'Аналитика', link: '/analitics', logo: AnaliticsIcon },
+  { name: 'Аналитика', link: '/analytics', logo: AnaliticsIcon },
   { name: 'Импорт', link: '/import', logo: ImportIcon },
 ];
 
@@ -31,7 +32,7 @@ function MainLayoutComponent(): JSX.Element {
   const path = location.pathname.replace(/\/$/, '') || '/';
   const title =
     path === '/import'
-      ? 'Импорт Excel/CSV'
+      ? 'Импорт CSV'
       : links.find((item) => item.link === path)?.name;
 
   return (
@@ -41,7 +42,7 @@ function MainLayoutComponent(): JSX.Element {
         <LeftLinks links={links} />
         <div className={styles.userInfo}>
           <img src={Avatar} alt="Аватар" className={styles.avatar} />
-          <h2 className={styles.userName}>Смирнов Д.С.</h2>
+          <h2 className={styles.userName}>Личные финансы</h2>
         </div>
       </aside>
 
@@ -69,19 +70,9 @@ function MainLayoutComponent(): JSX.Element {
             >
               ×
             </button>
-            {dashboard.data ? (
-              <Notifications data={dashboard.data.notifications} />
-            ) : (
-              <p>{dashboard.error ?? 'Загрузка…'}</p>
-            )}
+            <Feed recent={dashboard.recent} />
           </section>
         </div>
-        {dashboard.error && (
-          <p role="alert">
-            {dashboard.error}{' '}
-            <button onClick={dashboard.refresh}>Обновить</button>
-          </p>
-        )}
         <Suspense fallback={<p role="status">Загрузка…</p>}>
           <Outlet context={dashboard} />
         </Suspense>

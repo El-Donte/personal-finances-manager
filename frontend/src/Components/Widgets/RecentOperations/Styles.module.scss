@@ -39,3 +39,6 @@
 .operationAmount {
   margin: 0;
 }
+.operationElement { flex-wrap: wrap; gap: 10px; }
+.expense { color: #b53141; }
+.income { color: #247856; }

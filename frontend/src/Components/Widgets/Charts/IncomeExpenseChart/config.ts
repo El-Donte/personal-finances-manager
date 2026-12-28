@@ -23,6 +23,7 @@ export const lineChartOptions: ChartOptions<'line'> = {
     },
 
     tooltip: {
+      callbacks: { label: c => c.dataset.label + ' · ' + Number(c.raw).toLocaleString('ru-RU', { style: 'currency', currency: 'RUB' }) },
       mode: 'index',
       intersect: false,
 

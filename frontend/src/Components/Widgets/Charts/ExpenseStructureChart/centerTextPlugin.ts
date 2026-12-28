@@ -11,11 +11,7 @@ export const centerTextPlugin: Plugin<'doughnut'> = {
 
     const { x, y } = meta.data[0];
 
-    const total = (chart.data.datasets[0]?.data ?? []).reduce(
-      (sum, value) => sum + Number(value),
-      0,
-    );
-
+    const total = chart.data.datasets[0]?.label ?? '';
     ctx.save();
 
     ctx.textAlign = 'center';
@@ -28,7 +24,7 @@ export const centerTextPlugin: Plugin<'doughnut'> = {
     ctx.font = '600 20px Inter, system-ui, sans-serif';
     ctx.fillStyle = '#111827';
 
-    ctx.fillText(total.toLocaleString('ru-RU'), x, y + 12);
+    ctx.fillText(total, x, y + 12, Math.max(1, Math.min(chart.chartArea.width, chart.chartArea.height) * 0.63));
 
     ctx.restore();
   },

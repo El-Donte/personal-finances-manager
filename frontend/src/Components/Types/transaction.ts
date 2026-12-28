@@ -4,5 +4,5 @@ export interface Transaction {
   description: string;
   category: string;
   account: string;
-  amount: number;
+  amount: bigint;
 }

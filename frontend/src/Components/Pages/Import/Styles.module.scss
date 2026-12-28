@@ -64,3 +64,8 @@
     white-space: nowrap;
   }
 }
+.page .preview {
+  width: 100%;
+  .confirm { background-color: #008775; }
+  td:nth-child(2) { white-space: normal; min-width: 200px; }
+}

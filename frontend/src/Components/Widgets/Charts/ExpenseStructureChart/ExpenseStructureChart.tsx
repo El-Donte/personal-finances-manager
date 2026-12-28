@@ -1,3 +1,4 @@
+import { rub } from '../../../Services/values';
 import { Doughnut } from 'react-chartjs-2';
 import type { ChartData } from 'chart.js';
 
@@ -19,6 +20,7 @@ export function ExpenseStructureChart({ data }: ExpenseStructureChartProps) {
 
     datasets: [
       {
+        label: rub(data.reduce((sum, d) => sum + d.value, 0n)),
         data: data.map((item) => item.amount),
 
         backgroundColor: data.map(

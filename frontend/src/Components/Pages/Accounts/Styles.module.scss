@@ -116,3 +116,13 @@
     background: #ffffffbb;
   }
 }
+.page {
+  dialog {
+    max-height: 85dvh;
+    overflow-y: auto;
+    h2, form, article { margin-top: 16px; }
+    form, label { grid-template-columns: minmax(0,1fr); }
+    input, select { min-width: 0; }
+  }
+  .primary { background-color: #008775; }
+}

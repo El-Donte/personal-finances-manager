@@ -1,10 +1,6 @@
-import { formatDate, type Transaction } from './model';
+import { dateLabel as formatDate, rub } from '../../Services/values';
+import type { Transaction } from '../../Types/transaction';
 import s from './Styles.module.scss';
-
-const amountFormat = new Intl.NumberFormat('ru-RU', {
-  signDisplay: 'exceptZero',
-  maximumFractionDigits: 2,
-});
 
 interface Props {
   rows: Transaction[];
@@ -36,7 +32,7 @@ export function OperationsTable({ rows, selected, toggle }: Props) {
                 <input
                   type="checkbox"
                   checked={selected.has(row.id)}
-                  aria-label={`Выбрать: ${row.description}, ${formatDate(row.date)}, ${row.amount}`}
+                  aria-label={`Выбрать: ${row.description}, ${formatDate(row.date)}, ${rub(row.amount)}`}
                   onChange={() => toggle(row.id)}
                 />
               </td>
@@ -53,7 +49,7 @@ export function OperationsTable({ rows, selected, toggle }: Props) {
                       : undefined
                 }
               >
-                {amountFormat.format(row.amount)}
+                {rub(row.amount)}
               </td>
             </tr>
           ))}

@@ -1,7 +1,8 @@
+import { rub } from '../../Services/values';
 import { Card } from '../../UI/Card';
 import type { Operation } from '../../Types/dashboard';
 import styles from './Styles.module.scss';
-export function RecentOperations({ data }: { data: Operation[] }) {
+export function RecentOperations({ data }: { data: Operation[]; }) {
   return (
     <Card className={styles.lastOperationsCard}>
       <h3 className={styles.tableTitle}>Последние операции</h3>
@@ -13,7 +14,7 @@ export function RecentOperations({ data }: { data: Operation[] }) {
             className={`${styles.operationAmount} ${item.amount < 0 ? styles.expense : item.amount > 0 ? styles.income : ''}`}
           >
             {item.amount > 0 ? '+' : ''}
-            {item.amount.toLocaleString('ru-RU')}
+            {rub(item.amount)}
           </p>
         </div>
       ))}

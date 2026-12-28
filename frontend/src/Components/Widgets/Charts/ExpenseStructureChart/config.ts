@@ -19,6 +19,7 @@ export const doughnutOptions: ChartOptions<'doughnut'> = {
   plugins: {
     legend: {
       position: 'bottom',
+      maxHeight: 65,
 
       labels: {
         usePointStyle: true,
@@ -65,7 +66,7 @@ export const doughnutOptions: ChartOptions<'doughnut'> = {
           const label = context.label || '';
           const value = Number(context.raw || 0);
 
-          return `${label}: ${value.toLocaleString('ru-RU')} ₽`;
+          return `${label}: ${value.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`;
         },
       },
 
